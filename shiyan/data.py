@@ -1,11 +1,13 @@
 import json
 from collections.abc import Iterator
+from copy import deepcopy
+from itertools import islice
 from pathlib import Path
 
-from datasets import Features, Sequence, Value, load_dataset
+from datasets import Dataset, Features, Sequence, Value, load_dataset
 
 from shiyan.chat import extraction_conversation
-from shiyan.tokenizer import encode_text
+from shiyan.tokenizer import read_documents
 
 FEATURES = Features({
     "input_ids": Sequence(Value("int32")),
@@ -18,14 +20,39 @@ def _example(ids: list[int], labels: list[int]) -> dict:
     return {"input_ids": ids, "attention_mask": [1] * len(ids), "labels": labels}
 
 
-def pretrain_examples(row: dict, tokenizer, length: int) -> Iterator[dict]:
-    text = row["text"]
-    if not isinstance(text, str) or not text:
-        raise ValueError("expected a nonempty text field")
-    tokens = [tokenizer.bos_token_id, *encode_text(tokenizer, text), tokenizer.eos_token_id]
-    for start in range(0, len(tokens) - 1, length - 1):
-        block = tokens[start:start + length]
-        yield _example(block, [-100, *block[1:]])
+def _file_version(path: str) -> tuple[int, int, int]:
+    stat = Path(path).stat()
+    return stat.st_size, stat.st_mtime_ns, stat.st_ctime_ns
+
+
+def _packed_pretrain(path, tokenizer, length, file_version) -> Iterator[dict]:
+    if _file_version(path) != file_version:
+        raise ValueError(f"Training data changed before tokenization: {path}")
+    tokenizer = deepcopy(tokenizer)
+    documents = (text for (text,) in read_documents([path]))
+    block = []
+    labels = []
+    emitted = False
+    while texts := list(islice(documents, 128)):
+        batch = tokenizer(texts, add_special_tokens=False, split_special_tokens=True, verbose=False)
+        for text_ids in batch["input_ids"]:
+            document = [tokenizer.bos_token_id, *text_ids, tokenizer.eos_token_id]
+            cursor = 0
+            while cursor < len(document):
+                cursor_end = cursor + min(length - len(block), len(document) - cursor)
+                chunk = document[cursor:cursor_end]
+                mask_first = not block or cursor == 0
+                block.extend(chunk)
+                labels.extend([-100, *chunk[1:]] if mask_first else chunk)
+                cursor = cursor_end
+                if len(block) == length:
+                    yield _example(block, labels)
+                    block, labels = [], []
+                    emitted = True
+    if not emitted and block:
+        yield _example(block, labels)
+    if _file_version(path) != file_version:
+        raise ValueError(f"Training data changed during tokenization: {path}")
 
 
 def sft_example(row: dict, tokenizer, length: int) -> dict:
@@ -45,7 +72,7 @@ def sft_example(row: dict, tokenizer, length: int) -> dict:
     return _example(ids, labels)
 
 
-def _encode_rows(batch, indices, *, path, stage, tokenizer, length):
+def _encode_sft_rows(batch, indices, *, path, tokenizer, length):
     columns = {name: [] for name in FEATURES}
     for line, index in zip(batch["text"], indices):
         if not line.strip():
@@ -54,29 +81,40 @@ def _encode_rows(batch, indices, *, path, stage, tokenizer, length):
             row = json.loads(line)
             if not isinstance(row, dict):
                 raise ValueError("expected a JSON object")
-            examples = (sft_example(row, tokenizer, length),) if stage == "sft" else (
-                pretrain_examples(row, tokenizer, length)
-            )
-            for example in examples:
-                for name, value in example.items():
-                    columns[name].append(value)
+            for name, value in sft_example(row, tokenizer, length).items():
+                columns[name].append(value)
         except (KeyError, TypeError, ValueError) as error:
             raise ValueError(f"{path}:{index + 1}: {error}") from error
     return columns
 
 
 def build_dataset(path: str, stage: str, tokenizer, length: int):
-    dataset = load_dataset("text", data_files=str(Path(path).resolve()), split="train")
+    path = str(Path(path).resolve())
+    if stage == "pretrain":
+        if length < 2:
+            raise ValueError("Pretraining block length must be at least 2")
+        return Dataset.from_generator(
+            _packed_pretrain,
+            gen_kwargs={
+                "path": path,
+                "tokenizer": tokenizer,
+                "length": length,
+                "file_version": _file_version(path),
+            },
+            features=FEATURES,
+        )
+
+    dataset = load_dataset("text", data_files=path, split="train")
     if not len(dataset):
         raise ValueError(f"No input rows in {path}")
     dataset = dataset.map(
-        _encode_rows,
+        _encode_sft_rows,
         batched=True,
         batch_size=128,
         with_indices=True,
         remove_columns=dataset.column_names,
         features=FEATURES,
-        fn_kwargs={"path": path, "stage": stage, "tokenizer": tokenizer, "length": length},
+        fn_kwargs={"path": path, "tokenizer": tokenizer, "length": length},
         desc=f"Tokenizing {Path(path).name}",
     )
     if not len(dataset):

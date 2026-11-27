@@ -18,7 +18,7 @@ python -m pip install -e '.[train]'
 {"text":"老周订了两台显示器。后来改成一台。"}
 ```
 
-首次预训练试处理用 `scripts/prepare_pretrain.py`。将脚本指定版本的两个 Parquet 分片放入原始数据目录，文件名分别为 `fineweb2-hq-cmn-00000.parquet` 和 `fineweb-edu-en-00000.parquet`。以下以 `data/raw` 为例。
+首次预训练试处理用 `scripts/prepare_pretrain.py`。原始数据按数据集和语言分目录。将固定版本的分片放在 `fineweb2-hq/zh/` 和 `fineweb-edu/en/`，使用 `fineweb2-hq-cmn-00000.parquet` 和 `fineweb-edu-en-00000.parquet` 这样的文件名。训练机的原始数据目录是 `/gfs/zhangzheng/shiyan/raw/`，其中 `wikipedia/zh/` 和 `wikipedia/en/` 保存文体扩展语料。以下以 `data/raw` 为例。
 
 ```bash
 python scripts/prepare_pretrain.py --raw-dir data/raw --output-dir runs/tokenizer-sample
@@ -29,6 +29,10 @@ python scripts/prepare_pretrain.py --raw-dir data/raw --output-dir runs/pretrain
 ```
 
 第一步按 UTF-8 正文字节抽样，第三步按拾言分词器的正文 token 数抽样。每次生成 `train.jsonl`、`validation.jsonl` 和 `manifest.json`。试跑时将预训练脚本的 `--train_file` 指向 `runs/pretrain-data/train.jsonl`，启用评估时将 `--validation_file` 指向同目录的 `validation.jsonl`。脚本执行基础正文过滤、正文邮箱替换、按主机名限制占比及规范化精确去重。正式扩量还需验证近重复去重和独立抽取盲测隔离。
+
+用 `--sample-mib 1024` 制备 1 GiB 的分词器训练正文。脚本轮流从多个分片读取文档，并按规范化全文哈希留出验证样本。用 `python -m scripts.audit_tokenizer --tokenizer <新分词器目录> --reference-tokenizer <试跑分词器目录> --eval-input <验证JSONL>` 检查字符往返、数字、控制标记、抽取模板和分语言 token 数，记录词表文件的 SHA-256。
+
+预训练对文档批量分词，用 BOS、EOS 标记边界，将相邻文档连续拼成 `--max_seq_length` 的固定长度块。每块的首 token 和文档 BOS 不计入 loss，文档之间使用普通因果注意力。每个分区只舍弃最后一个未满长的余块。整个分区不足一块时保留一条短样本。编码后的块存入 Hugging Face Datasets 的 Arrow 缓存，输入文件、分词器和序列长度相同的训练可复用。续跑时保持打包方式一致。
 
 SFT 每行是一场会话，字段值按 JSON 原类型保存：
 
@@ -87,6 +91,8 @@ CUDA_VISIBLE_DEVICES=0,1,2,3 NPROC_PER_NODE=4 scripts/sft.sh \
 ```
 
 两个训练脚本默认使用 BF16、梯度检查点和 DeepSpeed ZeRO-2。`NPROC_PER_NODE` 对应本次可见 GPU 数，默认 1。SFT 的 `--init_from` 加载预训练权重，并开始新的训练阶段。
+
+接入 SwanLab 时，将账号凭据通过 `SWANLAB_API_KEY` 注入进程，并设置 `SHIYAN_REPORT_TO=swanlab`。默认项目为 `shiyan`，可用 `SHIYAN_SWANLAB_PROJECT`、`SHIYAN_SWANLAB_WORKSPACE` 和 `SHIYAN_SWANLAB_LOG_DIR` 配置项目、工作空间和本地日志目录。训练机凭据从账号私有文件读取，训练入口使用 SwanLab SDK 提供的 Transformers 回调。每次训练加上 `--run_name` 区分实验，`--logging_steps` 和 `--eval_steps` 控制指标上报频率。[SwanLab 集成](https://docs.swanlab.cn/guide_cloud/integration/integration-huggingface-transformers.html)
 
 - 复制并修改 `configs/model-44m.json` 可配置层数、宽度、头数、词表和上下文长度。新实验加 `--attention_layout global` 可运行全局注意力对照。初版命令针对 2K。更长上下文需单独验证内核、显存和抽取质量。
 - 用原运行参数追加 `--resume_from_checkpoint runs/pretrain/checkpoint-100` 可恢复模型、优化器和训练进度。续跑使用相同的 GPU 数、数据、批大小和梯度累积。也可用 `--resume_from_checkpoint latest` 选择输出目录中步数最大的 checkpoint。

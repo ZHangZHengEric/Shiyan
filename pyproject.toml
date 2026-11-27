@@ -15,7 +15,7 @@ dependencies = [
 ]
 
 [project.optional-dependencies]
-train = ["deepspeed>=0.18,<0.20"]
+train = ["deepspeed>=0.18,<0.20", "swanlab==0.10.6"]
 
 [project.scripts]
 shiyan-tokenizer = "shiyan.tokenizer:main"

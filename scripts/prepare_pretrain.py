@@ -3,7 +3,9 @@ import json
 import random
 import re
 from collections import Counter
+from contextlib import ExitStack, closing
 from hashlib import sha256
+from itertools import zip_longest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from urllib.parse import urlsplit, urlunsplit
@@ -15,15 +17,17 @@ SOURCES = {
     "zh": {
         "repo": "epfml/FineWeb2-HQ",
         "revision": "c0c06e94fd3a44ae9e802b2b0fc533817601eb5e",
-        "path": "cmn_Hani/000_00000.parquet",
-        "file": "fineweb2-hq-cmn-00000.parquet",
+        "folder": "cmn_Hani",
+        "local_folder": "fineweb2-hq/zh",
+        "prefix": "fineweb2-hq-cmn-",
         "share": 75,
     },
     "en": {
         "repo": "HuggingFaceFW/fineweb-edu",
         "revision": "87f09149ef4734204d70ed1d046ddc9ca3f2b8f9",
-        "path": "sample/100BT/000_00000.parquet",
-        "file": "fineweb-edu-en-00000.parquet",
+        "folder": "sample/100BT",
+        "local_folder": "fineweb-edu/en",
+        "prefix": "fineweb-edu-en-",
         "share": 25,
     },
 }
@@ -39,6 +43,17 @@ def source_rows(path):
         random.Random(44).shuffle(row_groups)
         for batch in file.iter_batches(batch_size=256, row_groups=row_groups, columns=["id", "url", "text"]):
             yield from batch.to_pylist()
+
+
+def interleaved_source_rows(paths):
+    for offset in range(0, len(paths), 16):
+        group = paths[offset:offset + 16]
+        with ExitStack() as stack:
+            sources = [stack.enter_context(closing(source_rows(path))) for path in group]
+            for records in zip_longest(*sources):
+                for path, row in zip(group, records, strict=True):
+                    if row is not None:
+                        yield path, row
 
 
 def clean(row, language):
@@ -64,11 +79,12 @@ def clean(row, language):
     return {"text": text, "id": row["id"], "url": safe_url, "language": language, "sha256": digest}, host
 
 
-def prepare_source(raw_file, language, file_handles, targets, measure, seen):
+def prepare_source(raw_files, language, file_handles, targets, measure, seen):
     stats = Counter()
     sizes = Counter()
     domains = Counter()
-    for source_row in source_rows(raw_file):
+    selected_by_shard = Counter()
+    for shard, source_row in interleaved_source_rows(raw_files):
         stats["scanned"] += 1
         prepared = clean(source_row, language)
         if prepared is None:
@@ -91,11 +107,13 @@ def prepare_source(raw_file, language, file_handles, targets, measure, seen):
         domains[split, host] += count
         sizes[split] += count
         stats[f"{split}_documents"] += 1
+        selected_by_shard[shard.name] += 1
         if all(sizes[name] >= target for name, target in targets.items()):
             break
     if any(sizes[name] < target for name, target in targets.items()):
-        raise ValueError(f"{language}: shard exhausted before reaching {targets}; got {dict(sizes)}")
-    return {**stats, "size_by_split": dict(sizes), "budget_by_split": targets}
+        raise ValueError(f"{language}: shards exhausted before reaching {targets}; got {dict(sizes)}")
+    return {**stats, "size_by_split": dict(sizes), "budget_by_split": targets,
+            "selected_documents_by_shard": dict(selected_by_shard)}
 
 
 def main():
@@ -104,11 +122,14 @@ def main():
     parser.add_argument("--output-dir", type=Path, required=True)
     parser.add_argument("--tokenizer", type=Path)
     parser.add_argument("--train-tokens", type=int, help="Training body token target (default: 30,000,000).")
+    parser.add_argument("--sample-mib", type=int, help="Tokenizer training sample in MiB of UTF-8 body text.")
     args = parser.parse_args()
     if args.output_dir.exists():
         parser.error("output directory already exists")
     if args.train_tokens is not None and (not args.tokenizer or args.train_tokens <= 0):
         parser.error("--train-tokens must be positive and requires --tokenizer")
+    if args.sample_mib is not None and (args.tokenizer or args.sample_mib <= 0):
+        parser.error("--sample-mib must be positive and applies to tokenizer sampling only")
     if args.tokenizer:
         from transformers import AutoTokenizer
 
@@ -125,7 +146,7 @@ def main():
         def measure(text):
             return len(text.encode("utf-8"))
 
-        budget = 8 * 1024**2
+        budget = (args.sample_mib if args.sample_mib is not None else 8) * 1024**2
         unit = "utf8_text_bytes"
 
     targets = {}
@@ -147,12 +168,21 @@ def main():
         ).open("w", encoding="utf-8") as validation:
             file_handles = {"train": train, "validation": validation}
             for language, source in SOURCES.items():
-                raw_file = args.raw_dir / source["file"]
+                pattern = source["prefix"] + "[0-9]" * 5 + ".parquet"
+                raw_files = sorted((args.raw_dir / source["local_folder"]).glob(pattern))
+                if not raw_files:
+                    raw_files = sorted(args.raw_dir.glob(pattern))
+                if not raw_files:
+                    raise FileNotFoundError(f"No {language} Parquet shards found under {args.raw_dir}")
                 stats = prepare_source(
-                    raw_file, language, file_handles, targets[language], measure, seen,
+                    raw_files, language, file_handles, targets[language], measure, seen,
                 )
                 manifest["sources"][language] = {
-                    **source, "license": "ODC-By-1.0", "parquet_bytes": raw_file.stat().st_size, **stats,
+                    **source,
+                    "license": "ODC-By-1.0",
+                    "files": [str(path.relative_to(args.raw_dir)) for path in raw_files],
+                    "parquet_bytes": sum(path.stat().st_size for path in raw_files),
+                    **stats,
                 }
                 print(language, stats, flush=True)
         (staging / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n", encoding="utf-8")

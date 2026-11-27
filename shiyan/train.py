@@ -1,4 +1,5 @@
 import json
+import os
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -10,6 +11,7 @@ from transformers import (
     HfArgumentParser,
     Trainer,
     TrainingArguments,
+    default_data_collator,
     set_seed,
 )
 from transformers.trainer_utils import get_last_checkpoint
@@ -137,11 +139,27 @@ def main() -> None:
     if training.process_index == 0:
         print(f"Trainable parameters: {model.num_parameters(only_trainable=True):,}", flush=True)
     training.prediction_loss_only = True
+    callbacks = []
+    if "swanlab" in training.report_to:
+        # The bundled Transformers callback relies on SwanLab's older get_run behavior.
+        from swanlab.integration.transformers import SwanLabCallback
+
+        training.report_to = [name for name in training.report_to if name != "swanlab"]
+        callbacks.append(SwanLabCallback(
+            project=os.getenv("SHIYAN_SWANLAB_PROJECT", "shiyan"),
+            workspace=os.getenv("SHIYAN_SWANLAB_WORKSPACE"),
+            experiment_name=training.run_name,
+            log_dir=os.getenv("SHIYAN_SWANLAB_LOG_DIR"),
+        ))
     trainer = Trainer(
         model=model,
         args=training,
         processing_class=tokenizer,
-        data_collator=DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=-100),
+        callbacks=callbacks,
+        data_collator=(
+            default_data_collator if inputs.stage == "pretrain"
+            else DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=-100)
+        ),
         train_dataset=train_data,
         eval_dataset=validation_data,
     )
@@ -152,6 +170,7 @@ def main() -> None:
     model.generation_config.use_cache = True
     trainer.save_model()
     trainer.save_state()
+    trainer.accelerator.end_training()
 
 
 if __name__ == "__main__":
