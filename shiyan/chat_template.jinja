@@ -1,0 +1,34 @@
+{%- if not messages or messages[0]['role'] != 'system' %}
+    {{- raise_exception('Start a Shiyan session with a system message.') }}
+{%- endif %}
+{%- if not tools or tools|length != 1 or tools[0]['function']['name'] != 'submit_extraction' %}
+    {{- raise_exception('Declare exactly one submit_extraction tool.') }}
+{%- endif %}
+{{- bos_token + '<|system|>\n' }}
+{{- messages[0]['content'] | replace('<|', '\\u003c|') }}
+{{- '\n<|tools|>\n' }}
+{{- tools | tojson(ensure_ascii=False, separators=(',', ':')) | replace('<|', '\\u003c|') }}
+{{- '<|im_end|>\n' }}
+{%- for message in messages[1:] %}
+    {%- if message['role'] == 'user' %}
+        {{- '<|user|>\n' }}
+        {{- message['content'] | replace('<|', '\\u003c|') }}
+        {{- '<|im_end|>\n' }}
+    {%- elif message['role'] == 'assistant' %}
+        {%- set calls = message['tool_calls'] %}
+        {%- if not calls or calls|length != 1 or calls[0]['function']['name'] != 'submit_extraction' %}
+            {{- raise_exception('Each assistant turn must contain one submit_extraction tool call.') }}
+        {%- endif %}
+        {{- '<|assistant|>\n<|tool_call|>\n' }}
+        {%- generation %}
+            {{- calls[0]['function'] | tojson(ensure_ascii=False, separators=(',', ':')) | replace('<|', '\\u003c|') }}
+            {{- '<|im_end|>' }}
+        {%- endgeneration %}
+        {{- '\n' }}
+    {%- else %}
+        {{- raise_exception('Shiyan accepts user and assistant messages after the system message.') }}
+    {%- endif %}
+{%- endfor %}
+{%- if add_generation_prompt %}
+    {{- '<|assistant|>\n<|tool_call|>\n' }}
+{%- endif %}

@@ -1,0 +1,158 @@
+import json
+from dataclasses import dataclass
+from pathlib import Path
+
+from transformers import (
+    AutoConfig,
+    AutoModelForCausalLM,
+    AutoTokenizer,
+    DataCollatorForSeq2Seq,
+    HfArgumentParser,
+    Trainer,
+    TrainingArguments,
+    set_seed,
+)
+from transformers.trainer_utils import get_last_checkpoint
+
+from shiyan.data import build_dataset
+from shiyan.tokenizer import CONTROL, RESERVED_TOKENS, SPECIAL_TOKENS
+
+
+@dataclass
+class InputArguments:
+    train_file: str
+    tokenizer_dir: str
+    model_config: str | None = None
+    validation_file: str | None = None
+    stage: str = "pretrain"
+    max_seq_length: int = 2048
+    init_from: str | None = None
+    attention_backend: str = "sdpa"
+    attention_layout: str | None = None
+
+
+def tokenizer_definition(tokenizer) -> dict:
+    definition = json.loads(tokenizer.backend_tokenizer.to_str())
+    # Trainer can save the backend after a batch has set its transient padding options.
+    definition.pop("padding", None)
+    definition.pop("truncation", None)
+    return definition
+
+
+def main() -> None:
+    parser = HfArgumentParser((InputArguments, TrainingArguments))
+    inputs, training = parser.parse_args_into_dataclasses()
+    if inputs.stage not in {"pretrain", "sft"}:
+        parser.error("--stage must be pretrain or sft")
+    if inputs.attention_backend not in {"eager", "sdpa", "flash_attention_2"}:
+        parser.error("unsupported --attention_backend")
+    if inputs.attention_layout not in {None, "global"}:
+        parser.error("--attention_layout must be global or omitted")
+    if inputs.init_from and training.resume_from_checkpoint:
+        parser.error("--init_from and --resume_from_checkpoint are mutually exclusive")
+    if training.do_eval and not inputs.validation_file:
+        parser.error("evaluation requires --validation_file")
+    if training.save_only_model and training.resume_from_checkpoint:
+        parser.error("full training resume requires optimizer state")
+    if training.label_smoothing_factor:
+        parser.error("label smoothing is unavailable for this causal LM training entry point")
+
+    output = Path(training.output_dir)
+    resume = training.resume_from_checkpoint
+    if resume == "latest":
+        resume = get_last_checkpoint(str(output)) if output.is_dir() else None
+        if not resume:
+            parser.error(f"no Trainer checkpoint found in {output}")
+    if resume and not Path(resume).is_dir():
+        parser.error(f"checkpoint directory does not exist: {resume}")
+    if not resume and not training.overwrite_output_dir and output.is_dir() and any(output.iterdir()):
+        parser.error(f"{output} is not empty; specify a checkpoint or a new output directory")
+
+    set_seed(training.seed)
+    tokenizer = AutoTokenizer.from_pretrained(inputs.tokenizer_dir, local_files_only=True)
+    tokenizer.padding_side = "right"
+    vocab = tokenizer.get_vocab()
+    if not tokenizer.chat_template or any(
+        token not in vocab or token not in tokenizer.all_special_tokens for token in SPECIAL_TOKENS
+    ):
+        parser.error("expected a tokenizer produced by shiyan-tokenizer")
+    for name, token in CONTROL.items():
+        if getattr(tokenizer, name) != token:
+            parser.error(f"incorrect tokenizer {name}")
+
+    source = resume or inputs.init_from
+    if source:
+        saved_tokenizer = AutoTokenizer.from_pretrained(source, local_files_only=True)
+        if tokenizer_definition(saved_tokenizer) != tokenizer_definition(tokenizer):
+            parser.error("the checkpoint and training run must use the same tokenizer")
+        if resume and saved_tokenizer.chat_template != tokenizer.chat_template:
+            parser.error("resuming training requires the original chat template")
+    config_path = resume or inputs.model_config or inputs.init_from
+    if not config_path:
+        parser.error("--model_config is required when training from scratch")
+    config = AutoConfig.from_pretrained(config_path, local_files_only=True)
+    if config.model_type != "qwen3":
+        parser.error("expected a native Transformers qwen3 model configuration")
+    if inputs.attention_layout == "global":
+        if source:
+            parser.error("the global layout override is for fresh experiments")
+        config.layer_types = ["full_attention"] * config.num_hidden_layers
+        config.use_sliding_window = False
+        config.sliding_window = None
+    if not 2 <= inputs.max_seq_length <= config.max_position_embeddings:
+        parser.error("--max_seq_length must be between 2 and max_position_embeddings")
+    tokenizer_vocab_size = max(vocab.values()) + 1
+    if tokenizer_vocab_size > config.vocab_size:
+        parser.error("the tokenizer vocabulary exceeds the model embedding size")
+    if not source:
+        config.vocab_size = tokenizer_vocab_size
+    elif config_path != source:
+        config.vocab_size = AutoConfig.from_pretrained(source, local_files_only=True).vocab_size
+    if inputs.max_seq_length > 8192 and inputs.attention_backend != "flash_attention_2":
+        parser.error("sequences longer than 8192 require --attention_backend flash_attention_2")
+    for name in CONTROL:
+        setattr(config, f"{name}_id", getattr(tokenizer, f"{name}_id"))
+
+    with training.main_process_first(desc="tokenize training data"):
+        train_data = build_dataset(inputs.train_file, inputs.stage, tokenizer, inputs.max_seq_length)
+        validation_data = (
+            build_dataset(inputs.validation_file, inputs.stage, tokenizer, inputs.max_seq_length)
+            if inputs.validation_file else None
+        )
+
+    config.use_cache = False
+    model_options = {"config": config, "attn_implementation": inputs.attention_backend}
+    if inputs.init_from:
+        model = AutoModelForCausalLM.from_pretrained(
+            inputs.init_from, local_files_only=True, **model_options
+        )
+    else:
+        # Trainer restores the model and optimizer from a full resume checkpoint.
+        model = AutoModelForCausalLM.from_config(**model_options)
+    reserved_ids = {vocab[token] for token in RESERVED_TOKENS if token in vocab}
+    if reserved_ids:
+        model.generation_config.suppress_tokens = sorted(
+            reserved_ids.union(model.generation_config.suppress_tokens or ())
+        )
+    if training.process_index == 0:
+        print(f"Trainable parameters: {model.num_parameters(only_trainable=True):,}", flush=True)
+    training.prediction_loss_only = True
+    trainer = Trainer(
+        model=model,
+        args=training,
+        processing_class=tokenizer,
+        data_collator=DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=-100),
+        train_dataset=train_data,
+        eval_dataset=validation_data,
+    )
+    trainer.train(resume_from_checkpoint=resume)
+    if inputs.stage == "sft":
+        model.generation_config.eos_token_id = tokenizer.convert_tokens_to_ids("<|im_end|>")
+    model.config.use_cache = True
+    model.generation_config.use_cache = True
+    trainer.save_model()
+    trainer.save_state()
+
+
+if __name__ == "__main__":
+    main()
