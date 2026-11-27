@@ -20,6 +20,9 @@ from shiyan.data import build_dataset
 from shiyan.tokenizer import CONTROL, RESERVED_TOKENS, SPECIAL_TOKENS
 
 
+PACKED_SLIDING_BACKEND = "packed_sliding_flex"
+
+
 @dataclass
 class InputArguments:
     train_file: str
@@ -41,13 +44,23 @@ def tokenizer_definition(tokenizer) -> dict:
     return definition
 
 
+def packed_sliding_collator(features):
+    batch = default_data_collator(features)
+    # The pretraining dataset packs unpadded tokens with contiguous positions.
+    batch["shiyan_packed_pretrain"] = True
+    return batch
+
+
 def main() -> None:
     parser = HfArgumentParser((InputArguments, TrainingArguments))
     inputs, training = parser.parse_args_into_dataclasses()
     if inputs.stage not in {"pretrain", "sft"}:
         parser.error("--stage must be pretrain or sft")
-    if inputs.attention_backend not in {"eager", "sdpa", "flash_attention_2"}:
+    if inputs.attention_backend not in {"eager", "sdpa", "flash_attention_2", PACKED_SLIDING_BACKEND}:
         parser.error("unsupported --attention_backend")
+    use_packed_sliding = inputs.attention_backend == PACKED_SLIDING_BACKEND
+    if use_packed_sliding and inputs.stage != "pretrain":
+        parser.error("packed_sliding_flex requires --stage pretrain")
     if inputs.attention_layout not in {None, "global"}:
         parser.error("--attention_layout must be global or omitted")
     if inputs.init_from and training.resume_from_checkpoint:
@@ -123,6 +136,10 @@ def main() -> None:
         )
 
     config.use_cache = False
+    if use_packed_sliding:
+        from shiyan.attention import register_packed_sliding_attention
+
+        register_packed_sliding_attention(PACKED_SLIDING_BACKEND)
     model_options = {"config": config, "attn_implementation": inputs.attention_backend}
     if inputs.init_from:
         model = AutoModelForCausalLM.from_pretrained(
@@ -151,15 +168,18 @@ def main() -> None:
             experiment_name=training.run_name,
             log_dir=os.getenv("SHIYAN_SWANLAB_LOG_DIR"),
         ))
+    if use_packed_sliding:
+        data_collator = packed_sliding_collator
+    elif inputs.stage == "pretrain":
+        data_collator = default_data_collator
+    else:
+        data_collator = DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=-100)
     trainer = Trainer(
         model=model,
         args=training,
         processing_class=tokenizer,
         callbacks=callbacks,
-        data_collator=(
-            default_data_collator if inputs.stage == "pretrain"
-            else DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=-100)
-        ),
+        data_collator=data_collator,
         train_dataset=train_data,
         eval_dataset=validation_data,
     )

@@ -1,8 +1,10 @@
 import json
 import tempfile
 import unittest
+from hashlib import sha256
 from pathlib import Path
 
+import numpy as np
 from tokenizers import Tokenizer, models, pre_tokenizers
 from transformers import PreTrainedTokenizerFast
 
@@ -47,3 +49,38 @@ class PretrainPackingTest(unittest.TestCase):
         self.write_documents(["b"])
         updated = build_dataset(str(self.path), "pretrain", self.tokenizer, 8)
         self.assertEqual(updated[0]["input_ids"], [1, 4, 2])
+
+    def test_reuses_token_stream_at_different_lengths(self):
+        self.write_documents(["a " * 65_535, "b " * 8192])
+        datasets = {
+            length: build_dataset(str(self.path), "pretrain", self.tokenizer, length)
+            for length in (2048, 4096, 8192, 2049)
+        }
+        self.assertTrue(all(data.cache_files == datasets[2048].cache_files for data in datasets.values()))
+        self.assertEqual(len(datasets[8192]), 9)
+        self.assertEqual(datasets[8192][8]["input_ids"][:4], [2, 1, 4, 4])
+        self.assertEqual(datasets[8192][8]["labels"][:4], [-100, -100, 4, 4])
+
+        # This view crosses an Arrow storage chunk and contains a document boundary.
+        sample = datasets[2049][31]
+        self.assertEqual(sample["input_ids"][2016:2020], [3, 2, 1, 4])
+        self.assertEqual(sample["labels"][2016:2020], [3, 2, -100, 4])
+
+    def test_reads_prepared_binary_stream_at_different_lengths(self):
+        tokenizer_path = self.path.parent / "tokenizer"
+        self.tokenizer.save_pretrained(tokenizer_path)
+        tokenizer = PreTrainedTokenizerFast.from_pretrained(tokenizer_path)
+        cache = self.path.parent / "prepared"
+        cache.mkdir()
+        np.array([1, 3, 4, 2, 1, 5, 2, 1, 6, 3, 4, 2], dtype="<u2").tofile(cache / "tokens.bin")
+        np.array([0, 4, 7], dtype="<u8").tofile(cache / "starts.bin")
+        (cache / "manifest.json").write_text(json.dumps({
+            "positions": 12,
+            "documents": 3,
+            "tokenizer_sha256": sha256((tokenizer_path / "tokenizer.json").read_bytes()).hexdigest(),
+        }))
+        for length in (5, 8, 16):
+            self.write_documents(["a b", "c", "d a b"])
+            packed = build_dataset(str(cache), "pretrain", tokenizer, length)
+            original = build_dataset(str(self.path), "pretrain", tokenizer, length)
+            self.assertEqual(list(packed), list(original))

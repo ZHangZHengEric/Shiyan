@@ -2,6 +2,8 @@
 
 使用 Hugging Face Transformers 的原生 Qwen3 Decoder-only 实现，从随机权重训练拾言。基线配置包含 GQA、RoPE、SwiGLU、共享嵌入、9 层滑窗注意力和 3 层全局注意力。原生实现额外带有 Q/K RMSNorm，16,384 词配置共 44,578,816 个参数。
 
+双卡预训练的固定数据、完整命令和实测结果见[预训练计划与复现指南](pretraining-plan.md)。
+
 ## 安装
 
 训练服务器使用配有 CUDA 版 PyTorch 的 Python 环境。在仓库根目录执行：
@@ -32,7 +34,7 @@ python scripts/prepare_pretrain.py --raw-dir data/raw --output-dir runs/pretrain
 
 用 `--sample-mib 1024` 制备 1 GiB 的分词器训练正文。脚本轮流从多个分片读取文档，并按规范化全文哈希留出验证样本。用 `python -m scripts.audit_tokenizer --tokenizer <新分词器目录> --reference-tokenizer <试跑分词器目录> --eval-input <验证JSONL>` 检查字符往返、数字、控制标记、抽取模板和分语言 token 数，记录词表文件的 SHA-256。
 
-预训练对文档批量分词，用 BOS、EOS 标记边界，将相邻文档连续拼成 `--max_seq_length` 的固定长度块。每块的首 token 和文档 BOS 不计入 loss，文档之间使用普通因果注意力。每个分区只舍弃最后一个未满长的余块。整个分区不足一块时保留一条短样本。编码后的块存入 Hugging Face Datasets 的 Arrow 缓存，输入文件、分词器和序列长度相同的训练可复用。续跑时保持打包方式一致。
+预训练对文档批量分词，用 BOS、EOS 标记边界，将相邻文档连续拼成 `--max_seq_length` 的固定长度块。每块的首 token 和文档 BOS 不计入 loss，文档之间使用普通因果注意力。每个分区只舍弃最后一个未满长的余块。整个分区不足一块时保留一条短样本。连续 token ID 和文档起点存入 Hugging Face Datasets 的 Arrow 缓存。分词器和输入文件固定时，2K、4K、8K 共享同一缓存，训练时按所需长度读取。旧的固定块缓存迁移时需要从 JSONL 分词一次。断点续跑时保持原序列长度和打包方式。
 
 SFT 每行是一场会话，字段值按 JSON 原类型保存：
 
