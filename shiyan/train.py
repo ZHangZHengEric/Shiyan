@@ -3,6 +3,7 @@ import os
 from dataclasses import dataclass
 from pathlib import Path
 
+import torch
 from transformers import (
     AutoConfig,
     AutoModelForCausalLM,
@@ -14,9 +15,9 @@ from transformers import (
     default_data_collator,
     set_seed,
 )
-from transformers.trainer_utils import get_last_checkpoint
+from transformers.trainer_utils import get_last_checkpoint, speed_metrics
 
-from shiyan.data import build_dataset
+from shiyan.data import PackedTokenDataset, build_dataset
 from shiyan.tokenizer import CONTROL, RESERVED_TOKENS, SPECIAL_TOKENS
 
 
@@ -49,6 +50,29 @@ def packed_sliding_collator(features):
     # The pretraining dataset packs unpadded tokens with contiguous positions.
     batch["shiyan_packed_pretrain"] = True
     return batch
+
+
+class PackedTokenTrainer(Trainer):
+    """Count packed tokens with one collective per optimizer update."""
+
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._local_input_tokens = 0
+
+    def training_step(self, model, inputs, num_items_in_batch=None):
+        loss = super().training_step(model, inputs, num_items_in_batch)
+        self._local_input_tokens += inputs["input_ids"].numel()
+        if self.accelerator.sync_gradients:
+            tokens = torch.tensor(self._local_input_tokens, device=self.args.device, dtype=torch.int64)
+            self.state.num_input_tokens_seen += self.accelerator.reduce(tokens, reduction="sum").item()
+            self._local_input_tokens = 0
+        return loss
+
+    def log(self, logs, start_time=None):
+        logs["num_input_tokens_seen"] = self.state.num_input_tokens_seen
+        if start_time is not None:
+            logs.update(speed_metrics("train", start_time, num_tokens=self.state.num_input_tokens_seen))
+        super().log(logs, start_time)
 
 
 def main() -> None:
@@ -174,7 +198,12 @@ def main() -> None:
         data_collator = default_data_collator
     else:
         data_collator = DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=-100)
-    trainer = Trainer(
+    trainer_class = Trainer
+    if isinstance(train_data, PackedTokenDataset) and training.include_num_input_tokens_seen == "all":
+        # Disable Trainer's per-microbatch token gather; the update still counts each input on every rank.
+        training.include_num_input_tokens_seen = "no"
+        trainer_class = PackedTokenTrainer
+    trainer = trainer_class(
         model=model,
         args=training,
         processing_class=tokenizer,

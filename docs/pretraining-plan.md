@@ -135,9 +135,9 @@ run_arm packed_sliding_flex
 | 阶段 | 每卡 microbatch | 累积步数 | 每次完整更新 |
 | --- | ---: | ---: | ---: |
 | 小 batch 起步 | 8 | 4 | 131,072 token |
-| 持续预训练 | 8 | 32 | 1,048,576 token |
+| 持续预训练 | 16 | 16 | 1,048,576 token |
 
-首次正式训练使用随机初始化、2K 和 20 epoch，运行 [双卡训练脚本](../scripts/pretrain_20ep.sh)。小 batch 检查可另外用 `--max_steps` 限定预算。每十亿训练 token 约 46 分钟的估计来自 2K 稳态吞吐，评估和保存单独计时。
+首次正式训练使用随机初始化、2K 和 20 epoch，运行 [双卡训练脚本](../scripts/pretrain_20ep.sh)。启动时评估一次，此后每 500 个优化器 step 同时评估和保存，保留最近 4 个 checkpoint。小 batch 检查可另外用 `--max_steps` 限定预算。按 2K 双卡短测的稳态吞吐，每十亿训练 token 约需 39 分钟，评估和保存另计。
 
 同配置续跑用 `--resume_from_checkpoint`。`--init_from` 仅迁移权重。跨 batch 保留 AdamW 状态、数据游标和学习率进度仍需验证。[SwanLab 接入](training.md#多卡训练)
 

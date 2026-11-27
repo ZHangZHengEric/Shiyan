@@ -6,7 +6,8 @@ from pathlib import Path
 
 import numpy as np
 from tokenizers import Tokenizer, models, pre_tokenizers
-from transformers import PreTrainedTokenizerFast
+from torch.utils.data import DataLoader
+from transformers import PreTrainedTokenizerFast, default_data_collator
 
 from shiyan.data import build_dataset
 
@@ -84,3 +85,8 @@ class PretrainPackingTest(unittest.TestCase):
             packed = build_dataset(str(cache), "pretrain", tokenizer, length)
             original = build_dataset(str(self.path), "pretrain", tokenizer, length)
             self.assertEqual(list(packed), list(original))
+            batch = next(iter(DataLoader(packed, batch_size=2, collate_fn=default_data_collator)))
+            expected = default_data_collator(list(original))
+            for key, value in expected.items():
+                self.assertEqual(batch[key].dtype, value.dtype)
+                self.assertEqual(batch[key].tolist(), value.tolist())

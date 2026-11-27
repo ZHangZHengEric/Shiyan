@@ -115,19 +115,26 @@ class PackedTokenDataset:
         return max(1, len(self._tokens) // self._length)
 
     def __getitem__(self, index: int) -> dict:
+        return {key: value.tolist() for key, value in self._sample(index).items()}
+
+    def __getitems__(self, indices: list[int]) -> list[dict]:
+        return [self._sample(index) for index in indices]
+
+    def _sample(self, index: int) -> dict:
         if index < 0:
             index += len(self)
         if not 0 <= index < len(self):
             raise IndexError(index)
         start = index * self._length
         stop = start + self._length
-        ids = self._tokens[start:stop].tolist()
-        left, right = self._starts.searchsorted((start, stop))
+        ids = self._tokens[start:stop].astype(np.int64)
+        # Matching the unsigned dtype avoids converting the entire memmap for each sample.
+        boundaries = np.asarray((start, stop), dtype=self._starts.dtype)
+        left, right = self._starts.searchsorted(boundaries)
         labels = ids.copy()
         labels[0] = -100
-        for offset in self._starts[left:right].tolist():
-            labels[offset - start] = -100
-        return _example(ids, labels)
+        labels[self._starts[left:right] - boundaries[0]] = -100
+        return {"input_ids": ids, "attention_mask": np.ones_like(ids), "labels": labels}
 
 
 def sft_example(row: dict, tokenizer, length: int) -> dict:
