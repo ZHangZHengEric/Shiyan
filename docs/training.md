@@ -18,6 +18,18 @@ python -m pip install -e '.[train]'
 {"text":"老周订了两台显示器。后来改成一台。"}
 ```
 
+首次预训练试处理用 `scripts/prepare_pretrain.py`。将脚本指定版本的两个 Parquet 分片放入原始数据目录，文件名分别为 `fineweb2-hq-cmn-00000.parquet` 和 `fineweb-edu-en-00000.parquet`。以下以 `data/raw` 为例。
+
+```bash
+python scripts/prepare_pretrain.py --raw-dir data/raw --output-dir runs/tokenizer-sample
+scripts/train_tokenizer.sh --input runs/tokenizer-sample/train.jsonl \
+  --eval-input runs/tokenizer-sample/validation.jsonl --output-dir runs/tokenizer
+python scripts/prepare_pretrain.py --raw-dir data/raw --output-dir runs/pretrain-data \
+  --tokenizer runs/tokenizer --train-tokens 30000000
+```
+
+第一步按 UTF-8 正文字节抽样，第三步按拾言分词器的正文 token 数抽样。每次生成 `train.jsonl`、`validation.jsonl` 和 `manifest.json`。试跑时将预训练脚本的 `--train_file` 指向 `runs/pretrain-data/train.jsonl`，启用评估时将 `--validation_file` 指向同目录的 `validation.jsonl`。脚本执行基础正文过滤、正文邮箱替换、按主机名限制占比及规范化精确去重。正式扩量还需验证近重复去重和独立抽取盲测隔离。
+
 SFT 每行是一场会话，字段值按 JSON 原类型保存：
 
 ```json
