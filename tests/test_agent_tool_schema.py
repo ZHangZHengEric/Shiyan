@@ -55,6 +55,16 @@ class ToolSchemaTest(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "external_tool_schema_ref"):
             validate_tool_calls([], [self.tool])
 
+    def test_system_updates_preserve_history_and_pending_ids(self):
+        self.messages.insert(0, {"role": "system", "content": "规则一"})
+        self.messages.insert(1, {"role": "system", "content": "规则二"})
+        self.messages.insert(4, {"role": "system", "content": "稍后按订单编号回答。"})
+        p, calls = normalize({"messages": self.messages})
+        self.assertEqual(calls, 1)
+        self.assertEqual([m["role"] for m in p["messages"]],
+                         ["system", "system", "user", "assistant", "system", "tool", "assistant"])
+        validate_tool_calls(p["messages"], p["tools"], canonical=True)
+
     def test_declared_terminal_finish_requires_no_synthetic_result(self):
         t = {"type": "function", "function": {"name": "finish", "description": "Signal task completion.",
              "parameters": {"type": "object", "properties": {}}}}

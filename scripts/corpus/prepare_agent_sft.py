@@ -134,13 +134,12 @@ def conversation(row, *, terminal_tools=()):
         if not isinstance(content, str):
             raise ValueError("nontext_message")
         out = {"role": role, "content": content}
-        if role != "tool" and pending:
+        if role not in {"tool", "system"} and pending:
             raise ValueError("missing_tool_result")
         if role == "system":
-            if previous is not None:
-                raise ValueError("late_system")
-            if not content.strip():
-                continue
+            if content.strip():
+                result.append(out)
+            continue
         elif role == "user":
             if previous not in {None, "system", "assistant"} or not content.strip():
                 raise ValueError("invalid_user")
@@ -198,7 +197,8 @@ def conversation(row, *, terminal_tools=()):
     final_calls = result[-1].get("tool_calls", []) if result else []
     terminal = (len(final_calls) == 1 and len(pending) == 1
                 and final_calls[0]["function"]["name"] in terminal_tools)
-    if previous != "assistant" or (not terminal and (pending or not result[-1]["content"].strip())):
+    if (not result or result[-1]["role"] != "assistant"
+            or (not terminal and (pending or not result[-1]["content"].strip()))):
         raise ValueError("missing_final_answer")
     meta = row.get("metadata") or {}
     if "ground_truth" in meta and "final_answer_entity" in meta:

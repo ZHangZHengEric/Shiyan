@@ -72,7 +72,7 @@ def validate_tool_calls(messages, tools, *, canonical=False):
                 key = message.get("tool_call_id")
                 if key not in pending or pending.pop(key) != message.get("name"):
                     raise ValueError("unmatched_tool_result")
-            elif pending:
+            elif pending and message.get("role") != "system":
                 raise ValueError("missing_tool_result")
         if message.get("function_call"):
             raise ValueError("unnormalized_legacy_call")

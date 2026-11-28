@@ -37,6 +37,25 @@ class AgentFormatTest(unittest.TestCase):
     def render(self, messages, effort, **kw):
         return self.tok.apply_chat_template(messages, tools=self.tools, reasoning_effort=effort, **kw)
 
+    def test_multiple_system_messages_keep_order_tools_and_masks(self):
+        messages = self.messages.copy()
+        messages.insert(1, {"role": "system", "content": "second system"})
+        messages.insert(4, {"role": "system", "content": "system during tool loop"})
+        messages.insert(6, {"role": "system", "content": "after observation"})
+        row = {"messages": messages, "tools": self.tools}
+        encoded = sft_example(row, self.tok, 2048, "agent")
+        text = self.render(messages, "low", tokenize=False)
+        self.assertEqual(text.count("<|tools|>"), 1)
+        self.assertEqual(text.count("reasoning_effort="), 1)
+        self.assertEqual(text.count("<|system|>"), 4)
+        self.assertLess(text.index("<|tools|>"), text.index("second system"))
+        self.assertLess(text.index("system during tool loop"), text.index("<|tool|>"))
+        self.assertEqual(encoded["labels"].count(self.tok.convert_tokens_to_ids("<|im_end|>")), 2)
+        self.assertNotIn(self.tok.convert_tokens_to_ids("<|system|>"), encoded["labels"])
+        original = sft_example({"messages": self.messages, "tools": self.tools}, self.tok, 2048, "agent")
+        self.assertEqual([t for t in encoded["labels"] if t != -100],
+                         [t for t in original["labels"] if t != -100])
+
     def test_history_only_call_is_context_and_missing_definition_fails(self):
         history = [dict(m) for m in self.messages]
         history[2]["trainable"] = False

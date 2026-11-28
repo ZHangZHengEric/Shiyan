@@ -25,7 +25,7 @@
 {{- '<|im_end|>\n' }}
 {%- for m in messages %}
     {%- if m.role == 'system' %}
-        {%- if not loop.first %}{{- raise_exception('Unexpected system message') }}{%- endif %}
+        {%- if not loop.first %}{{- '<|system|>\n' + safe(m.content) + '<|im_end|>\n' }}{%- endif %}
     {%- elif m.role == 'user' %}
         {{- '<|user|>\n' + safe(m.content) + '<|im_end|>\n' }}
     {%- elif m.role == 'tool' %}

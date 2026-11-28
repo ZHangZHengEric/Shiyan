@@ -9,6 +9,7 @@ from tempfile import TemporaryDirectory
 
 import orjson
 
+from scripts.corpus.curate_agent_sft import partition
 from shiyan.agent_tools import validate_tool_calls
 
 
@@ -21,6 +22,8 @@ def inspect(job):
             row = orjson.loads(line)
             messages, tools = row["messages"], row["tools"]
             validate_tool_calls(messages, tools, canonical=True)
+            if partition(messages) != split:
+                raise ValueError(f"Prompt in wrong split: {rel}")
             calls = sum(len(m.get("tool_calls", [])) for m in messages)
             last = messages[-1].get("tool_calls", [])
             terminal = (len(last) == 1 and last[0]["function"]["name"] == "finish"
