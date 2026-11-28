@@ -178,6 +178,38 @@ class AgentFormatTest(unittest.TestCase):
             agent_generation_inputs(self.tok, self.messages[:2], reasoning_effort="high",
                                     thinking_budget=64, max_new_tokens=32)
 
+    def test_pretokenized_sessions_match_raw_and_filter_by_context(self):
+        import hashlib
+        from scripts.corpus import cache_agent_sft
+        from shiyan.sft_cache import cache_identity
+
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            source = root / "source"
+            rel = Path("train/en/records.jsonl")
+            (source / rel).parent.mkdir(parents=True)
+            short = {"messages": [{"role": "user", "content": "ok"}, {"role": "assistant", "content": "yes"}],
+                     "tools": []}
+            row = {"messages": self.messages, "tools": self.tools}
+            content = "".join(json.dumps(item) + "\n" for item in (short, row)).encode()
+            (source / rel).write_bytes(content)
+            cache = root / "cache"
+            from unittest.mock import patch
+            with patch.object(cache_agent_sft, "tok", self.tok, create=True):
+                _, shard = cache_agent_sft.encode((source, cache, {
+                    "path": str(rel), "sha256": hashlib.sha256(content).hexdigest(), "counts": {"rows": 2}}))
+            manifest = dict(identity=cache_identity(self.tok), rows=2, shards=[shard])
+            file = cache / "train/sft-cache.json"
+            file.write_text(json.dumps(manifest))
+            expected = [sft_example(r, self.tok, 2048, "agent") for r in (short, row)]
+            self.assertEqual(list(build_dataset(str(file.parent), "sft", self.tok, 2048, "agent")), expected)
+            length = len(expected[0]["input_ids"])
+            self.assertEqual(list(build_dataset(str(file.parent), "sft", self.tok, length, "agent")), expected[:1])
+            manifest["identity"]["encoder_sha256"] = "other"
+            file.write_text(json.dumps(manifest))
+            with self.assertRaisesRegex(ValueError, "message format mismatch"):
+                build_dataset(str(file.parent), "sft", self.tok, length, "agent")
+
     def test_strength_uses_longest_turn_and_accepts_explicit_labels(self):
         for n, tier in [(0, "off"), (128, "low"), (129, "medium"), (512, "medium"), (513, "high")]:
             row = {"messages": [{"role": "assistant", "reasoning_content": "x" * n}]}

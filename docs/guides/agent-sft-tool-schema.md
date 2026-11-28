@@ -33,3 +33,13 @@ python -m scripts.corpus.check_agent_previews "$READY_POOL/audit/previews.jsonl.
 ```
 
 原始池的 `manifest.json` 记录来源、版本和每片 SHA-256。训练池中的 `report.json` 记录各分片的保留与拒绝原因，`audit/receipt.json` 记录复核后的调用数和分片校验和。训练记录的 `provenance.raw_shard` 和从 1 开始的 `raw_row` 能定位原文。
+
+## 直接使用 token 缓存
+
+主池的训练和验证入口为 `/gfs/zhangzheng/shiyan/sft-tokens-20gb-20261128/train/` 和同级的 `validation/`，使用 `--stage sft --sft_format agent`。拾言身份样本在独立的 `sft-identity-tokens-20261128/`。每行 Arrow 保留整场会话的 `input_ids`、`attention_mask` 和 `labels`。训练入口按设定的上下文长度选择可完整容纳的会话，直接读取缓存。分词器、模板或编码规则与缓存记录不同会触发错误。
+
+重建时，从仓库根目录运行以下命令。`$READY_POOL` 需要包含训练、验证 JSONL 分片和已验收的 `audit/receipt.json`。
+
+```sh
+python -m scripts.corpus.cache_agent_sft "$READY_POOL" "$TOKENIZER" "$TOKEN_CACHE" --workers 8
+```
