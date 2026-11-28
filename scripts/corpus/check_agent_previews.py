@@ -17,7 +17,7 @@ def expected_target(row, effort):
 
     pieces = []
     for m in row["messages"]:
-        if m["role"] != "assistant":
+        if m["role"] != "assistant" or not m.get("trainable", True):
             continue
         if effort != "off":
             pieces.extend([safe(m.get("reasoning_content", "")), "<|think_end|>"])
@@ -46,7 +46,8 @@ def main():
             trained = [token for token in sample["labels"] if token != -100]
             text = tok.decode(trained, clean_up_tokenization_spaces=False)
             if text != expected_target(row, effort):
-                raise ValueError(f"Wrong targets: {row['source']} {row['provenance']['source_row']}")
+                position = row["provenance"].get("raw_row", row["provenance"].get("source_row"))
+                raise ValueError(f"Wrong targets: {row['source']} {position}")
             c = groups[(row["source"], row["split"])]
             c["reviewed"] += 1
             c["fits_context"] += len(sample["labels"]) <= args.context_length

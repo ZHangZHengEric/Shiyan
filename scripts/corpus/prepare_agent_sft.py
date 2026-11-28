@@ -10,7 +10,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import orjson
-import pyarrow.parquet as pq
 
 JSON_TYPES = {str: "string", dict: "object", list: "array", type(None): "null",
               bool: "boolean", int: "integer", float: "number"}
@@ -48,6 +47,8 @@ def primary_language(row, entry):
 
 def read_rows(path):
     if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+
         with pq.ParquetFile(path) as reader:
             columns = (["messages"] if "messages" in reader.schema_arrow.names else
                        ["inputs", "targets", "language", "language_code", "annotation_type"])
@@ -101,7 +102,7 @@ def valid_arguments(args, schema):
     return True
 
 
-def conversation(row):
+def conversation(row, *, terminal_tools=()):
     if row.get("filter_reason"):
         raise ValueError("upstream_filter")
     if "annotation_type" in row:
@@ -194,7 +195,10 @@ def conversation(row):
             raise ValueError("unknown_role")
         previous = role
         result.append(out)
-    if previous != "assistant" or pending or not result[-1]["content"].strip():
+    final_calls = result[-1].get("tool_calls", []) if result else []
+    terminal = (len(final_calls) == 1 and len(pending) == 1
+                and final_calls[0]["function"]["name"] in terminal_tools)
+    if previous != "assistant" or (not terminal and (pending or not result[-1]["content"].strip())):
         raise ValueError("missing_final_answer")
     meta = row.get("metadata") or {}
     if "ground_truth" in meta and "final_answer_entity" in meta:

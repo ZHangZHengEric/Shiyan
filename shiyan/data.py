@@ -10,6 +10,7 @@ import numpy as np
 from datasets import Dataset, Features, Sequence, Value, load_dataset
 
 from shiyan.agent import AGENT_TEMPLATE, training_effort
+from shiyan.agent_tools import validate_tool_calls
 from shiyan.chat import extraction_conversation
 from shiyan.tokenizer import read_documents
 
@@ -172,7 +173,8 @@ def sft_example(row: dict, tokenizer, length: int, sft_format="extraction") -> d
     options = {}
     if sft_format == "agent":
         messages, tools = row["messages"], row["tools"]
-        turns = sum(m["role"] == "assistant" for m in messages)
+        validate_tool_calls(messages, tools, canonical=True)
+        turns = sum(m["role"] == "assistant" and m.get("trainable", True) for m in messages)
         if not turns:
             raise ValueError("expected at least one assistant target")
         options = {"chat_template": AGENT_TEMPLATE, "reasoning_effort": training_effort(row, tokenizer)}
@@ -190,7 +192,7 @@ def sft_example(row: dict, tokenizer, length: int, sft_format="extraction") -> d
     )]
     turn_end_id = tokenizer.convert_tokens_to_ids("<|im_end|>")
     if labels.count(turn_end_id) != turns:
-        raise ValueError("chat template must supervise the end of every assistant turn")
+        raise ValueError("chat template must supervise the end of each trainable assistant turn")
     return _example(ids, labels)
 
 

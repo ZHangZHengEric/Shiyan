@@ -37,6 +37,18 @@ class AgentFormatTest(unittest.TestCase):
     def render(self, messages, effort, **kw):
         return self.tok.apply_chat_template(messages, tools=self.tools, reasoning_effort=effort, **kw)
 
+    def test_history_only_call_is_context_and_missing_definition_fails(self):
+        history = [dict(m) for m in self.messages]
+        history[2]["trainable"] = False
+        row = {"messages": history, "tools": self.tools}
+        encoded = sft_example(row, self.tok, 2048, "agent")
+        call = self.tok.convert_tokens_to_ids("<|tool_call|>")
+        self.assertIn(call, encoded["input_ids"])
+        self.assertNotIn(call, encoded["labels"])
+        self.assertIn(self.tok.convert_tokens_to_ids("<|im_end|>"), encoded["labels"])
+        with self.assertRaisesRegex(ValueError, "undeclared_tool"):
+            sft_example({**row, "tools": []}, self.tok, 2048, "agent")
+
     def test_generation_prefixes_and_masks(self):
         for effort in ("off", "low", "medium", "high"):
             with self.subTest(effort=effort):

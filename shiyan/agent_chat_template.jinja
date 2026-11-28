@@ -2,6 +2,14 @@
 {%- if effort not in ['off', 'low', 'medium', 'high'] %}{{- raise_exception('Invalid reasoning_effort') }}{%- endif %}
 {%- set prefix = '<|assistant|>\n<|think_start|>' + ('<|think_end|>' if effort == 'off' else '') %}
 {%- macro safe(value) -%}{{- value | replace('<|', '\\u003c|') -}}{%- endmacro %}
+{%- macro assistant_target(m) -%}
+    {%- if effort != 'off' %}{{- safe(m.reasoning_content | default('', true)) + '<|think_end|>' }}{%- endif %}
+    {{- safe(m.content | default('', true)) }}
+    {%- for call in m.tool_calls | default([], true) %}
+        {{- '<|tool_call|>' + safe(call | tojson(ensure_ascii=False, separators=(',', ':'))) + '<|tool_call_end|>' }}
+    {%- endfor %}
+    {{- '<|im_end|>' }}
+{%- endmacro %}
 {{- bos_token + '<|system|>\n' }}
 {%- if messages and messages[0].role == 'system' %}
     {%- set system_text = messages[0].content %}
@@ -24,14 +32,11 @@
         {{- '<|tool|>\n' + safe({'tool_call_id': m.tool_call_id, 'name': m.name | default(''), 'content': m.content} | tojson(ensure_ascii=False, separators=(',', ':'))) + '<|im_end|>\n' }}
     {%- elif m.role == 'assistant' %}
         {{- prefix }}
-        {%- generation %}
-            {%- if effort != 'off' %}{{- safe(m.reasoning_content | default('', true)) + '<|think_end|>' }}{%- endif %}
-            {{- safe(m.content | default('', true)) }}
-            {%- for call in m.tool_calls | default([], true) %}
-                {{- '<|tool_call|>' + safe(call | tojson(ensure_ascii=False, separators=(',', ':'))) + '<|tool_call_end|>' }}
-            {%- endfor %}
-            {{- '<|im_end|>' }}
-        {%- endgeneration %}
+        {%- if m.trainable | default(true) %}
+            {%- generation %}{{- assistant_target(m) }}{%- endgeneration %}
+        {%- else %}
+            {{- assistant_target(m) }}
+        {%- endif %}
         {{- '\n' }}
     {%- else %}
         {{- raise_exception('Unknown agent message role') }}

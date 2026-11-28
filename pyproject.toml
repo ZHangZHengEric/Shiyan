@@ -16,9 +16,11 @@ dependencies = [
     "tokenizers>=0.22,<0.23",
     "accelerate>=1.10,<2",
     "datasets>=4,<5",
+    "jsonschema>=4.20,<5",
 ]
 
 [project.optional-dependencies]
+corpus = ["orjson>=3.9,<4"]
 train = ["deepspeed>=0.18,<0.20", "swanlab==0.10.6"]
 
 [project.urls]
