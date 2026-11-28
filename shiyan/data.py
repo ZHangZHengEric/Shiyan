@@ -9,7 +9,7 @@ from pathlib import Path
 import numpy as np
 from datasets import Dataset, Features, Sequence, Value, load_dataset
 
-from shiyan.agent import AGENT_TEMPLATE, training_effort
+from shiyan.agent import AGENT_TEMPLATE, assistant_efforts
 from shiyan.agent_tools import validate_tool_calls
 from shiyan.chat import extraction_conversation
 from shiyan.tokenizer import read_documents
@@ -177,7 +177,8 @@ def sft_example(row: dict, tokenizer, length: int, sft_format="extraction") -> d
         turns = sum(m["role"] == "assistant" and m.get("trainable", True) for m in messages)
         if not turns:
             raise ValueError("expected at least one assistant target")
-        options = {"chat_template": AGENT_TEMPLATE, "reasoning_effort": training_effort(row, tokenizer)}
+        messages = assistant_efforts(messages, tokenizer, row.get("reasoning_effort"))
+        options = {"chat_template": AGENT_TEMPLATE}
     else:
         messages, tools = extraction_conversation(row)
         turns = len(row["turns"])

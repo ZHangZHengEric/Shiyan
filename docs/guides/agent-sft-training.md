@@ -20,21 +20,21 @@
 
 ## 控制协议与 loss
 
-调用方传 `reasoning_effort`，模板将其写入 system 段，并在每个 assistant 回合预填前缀。四档沿用同一套工具和角色协议。
+调用方传 `reasoning_effort`，模板在新 assistant 回合的 `<|think_start|>` 之后预填强度。已完成回合使用各自记录的强度和推理正文。四档沿用同一套工具和角色协议。
 
 | 档位 | assistant 前缀（聊天模板提供） | SFT 中计入 loss 的内容 |
 | --- | --- | --- |
-| `off` | 连续的思考起止标记，块内为空 | 可见正文、工具调用及该回合的结束标记 |
-| `low / medium / high` | 思考起始标记 | 思考正文及其结束标记，然后是可见正文、工具调用及回合结束标记 |
+| `off` | 思考起始标记、强度行与思考结束标记 | 可见正文、工具调用及该回合的结束标记 |
+| `low / medium / high` | 思考起始标记与强度行 | 思考正文及其结束标记，然后是可见正文、工具调用及回合结束标记 |
 
 系统指令、工具定义、用户发言、工具回包和预填前缀都进入上下文，标签设为 `-100`。批内 padding 同样忽略。模型学习每一轮 assistant 的目标。工具调用产生的 JSON 包含稳定调用 ID、函数名和参数，回包含对应 ID。模板保留原任务的业务约束，并替换已知搜索来源要求模型手写 Thought/Search/Observation 的旧传输说明。
 
 ```text
-off    <|assistant|>\n<|think_start|><|think_end|>   ← 下一 token 开始作答或调用工具
-medium <|assistant|>\n<|think_start|>                ← 下一 token 开始思考，可提前结束
+off    <|assistant|>\n<|think_start|>reasoning_effort=off\n<|think_end|>   ← 下一 token 开始作答或调用工具
+medium <|assistant|>\n<|think_start|>reasoning_effort=medium\n             ← 下一 token 开始思考，可提前结束
 ```
 
-初版优先读取行级 `reasoning_effort`。缺少显式标签时，用拾言 tokenizer 计算单场内最长一轮思考的 token 数。1–128 为 low，129–512 为 medium，513 及以上为 high。这是长度弱标签。任务难度、决策正确性和模型是否值得花更多计算，需要用同题跨档评测。SFT 教模型响应档位，推理程序可选地限制显式思考长度；后续 RL 可同时考虑工具执行、最终任务成功率和 token 成本。[Qwen3 模式融合训练](https://qwenlm.github.io/blog/qwen3/)
+优先读取每条助手消息的 `reasoning_effort`。旧训练记录可以用行级标签作为可训练轮的默认值。缺少标签时，用拾言 tokenizer 分别计算各轮思考的 token 数。1–128 为 low，129–512 为 medium，513 及以上为 high。这是长度弱标签。任务难度、决策正确性和模型是否值得花更多计算，需要用同题跨档评测。SFT 教模型响应档位，推理程序可选地限制显式思考长度；后续 RL 可同时考虑工具执行、最终任务成功率和 token 成本。[Qwen3 模式融合训练](https://qwenlm.github.io/blog/qwen3/)
 
 ```python
 from shiyan.agent import agent_generation_inputs
@@ -49,7 +49,7 @@ result = model.generate(**options)
 completion = result[0, options["input_ids"].shape[1]:]
 ```
 
-示例的 128 是本次调用指定的硬上限。助手可以提前结束。每收到一次工具回包，带回配对的调用与结果，再为下一助手回合生成前缀与预算。关闭时传 `reasoning_effort="off"`，解码器禁止生成思考边界。普通的解释性文字仍可出现在可见回答里。
+示例的 128 是本次调用指定的硬上限。助手可以提前结束。把助手当轮实际选择的强度与 `reasoning_content` 存入历史。每收到一次工具回包，带回配对的调用与结果，再为下一助手回合生成前缀与预算。关闭时传 `reasoning_effort="off"`，解码器禁止生成思考边界。普通的解释性文字仍可出现在可见回答里。
 
 ## 训练入口
 

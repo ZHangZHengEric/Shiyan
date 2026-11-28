@@ -148,8 +148,14 @@ def conversation(row, *, terminal_tools=()):
                 raise ValueError("unexpected_assistant")
             if msg.get("function_call"):
                 raise ValueError("legacy_function_call")
+            if "reasoning_effort" in msg:
+                out["reasoning_effort"] = msg["reasoning_effort"]
+                if out["reasoning_effort"] not in {"off", "low", "medium", "high"}:
+                    raise ValueError("unknown_assistant_effort")
             reasoning = msg.get("reasoning_content") or ""
             if reasoning.strip():
+                if out.get("reasoning_effort") == "off":
+                    raise ValueError("off_assistant_has_reasoning")
                 out["reasoning_content"] = reasoning
                 thinking = True
             if "<think>" in content or "</think>" in content:

@@ -32,7 +32,7 @@ def verify(job):
             labels = sft_example(row, tokenizer, 2**31 - 1, "agent")["labels"]
             active = [label for label in labels if label != -100]
             decoded = tokenizer.decode(active, clean_up_tokenization_spaces=False)
-            if decoded != expected_target(row, training_effort(row, tokenizer)):
+            if decoded != expected_target(row, training_effort(row, tokenizer), tokenizer):
                 raise ValueError(f"wrong targets at {rel}:{number}")
             lengths.append(len(labels))
             supervised += len(active)

@@ -31,6 +31,13 @@ class ToolSchemaTest(unittest.TestCase):
         self.assertEqual([x["tool_call_id"] for x in row["messages"] if x["role"] == "tool"],
                          ["call_2", "call_1"])
 
+    def test_explicit_historical_effort_survives_conversion(self):
+        self.messages[1]["reasoning_content"] = "查找编号"
+        self.messages[1]["reasoning_effort"] = "high"
+        row, _ = normalize({"messages": self.messages})
+        self.assertEqual(row["messages"][1]["reasoning_effort"], "high")
+        self.assertEqual(row["messages"][1]["reasoning_content"], "查找编号")
+
     def test_no_invented_definitions_and_no_downgrade_to_chat(self):
         m = copy.deepcopy(self.messages)
         del m[0]["tools"]

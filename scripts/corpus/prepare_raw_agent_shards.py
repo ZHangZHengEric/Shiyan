@@ -145,6 +145,10 @@ def normalize(row):
     for m, mask in zip((m for m in payload["messages"] if m["role"] == "assistant"), masks, strict=True):
         if not mask:
             m["trainable"] = False
+    if "reasoning_effort" in row:
+        if row["reasoning_effort"] not in ("off", "low", "medium", "high"):
+            raise ValueError("unknown_row_effort")
+        payload["reasoning_effort"] = row["reasoning_effort"]
     identity = identity_reason(payload["messages"])
     if identity:
         raise ValueError(identity)

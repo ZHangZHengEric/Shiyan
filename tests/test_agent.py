@@ -7,7 +7,7 @@ import torch
 from tokenizers import Tokenizer, models, pre_tokenizers, trainers
 from transformers import PreTrainedTokenizerFast
 
-from shiyan.agent import AGENT_TEMPLATE, AgentThinkingBudget, agent_generation_inputs, training_effort
+from shiyan.agent import AGENT_TEMPLATE, AgentThinkingBudget, agent_generation_inputs, assistant_efforts, training_effort
 from shiyan.data import build_dataset, sft_example
 from shiyan.tokenizer import CONTROL, TOKENIZER_SPECIAL_TOKENS
 
@@ -35,7 +35,7 @@ class AgentFormatTest(unittest.TestCase):
         cls.tools = [{"type": "function", "function": {"name": "get", "parameters": {"type": "object"}}}]
 
     def render(self, messages, effort, **kw):
-        return self.tok.apply_chat_template(messages, tools=self.tools, reasoning_effort=effort, **kw)
+        return self.tok.apply_chat_template(assistant_efforts(messages, self.tok), tools=self.tools, reasoning_effort=effort, **kw)
 
     def test_multiple_system_messages_keep_order_tools_and_masks(self):
         messages = self.messages.copy()
@@ -46,7 +46,8 @@ class AgentFormatTest(unittest.TestCase):
         encoded = sft_example(row, self.tok, 2048, "agent")
         text = self.render(messages, "low", tokenize=False)
         self.assertEqual(text.count("<|tools|>"), 1)
-        self.assertEqual(text.count("reasoning_effort="), 1)
+        self.assertEqual(text.count("reasoning_effort="), 2)
+        self.assertNotIn("reasoning_effort=", text.split("<|user|>", 1)[0])
         self.assertEqual(text.count("<|system|>"), 4)
         self.assertLess(text.index("<|tools|>"), text.index("second system"))
         self.assertLess(text.index("system during tool loop"), text.index("<|tool|>"))
@@ -71,11 +72,17 @@ class AgentFormatTest(unittest.TestCase):
     def test_generation_prefixes_and_masks(self):
         for effort in ("off", "low", "medium", "high"):
             with self.subTest(effort=effort):
-                full = self.render(self.messages, effort, return_dict=True, return_assistant_tokens_mask=True)
+                messages = [dict(m) for m in self.messages]
+                if effort == "off":
+                    messages[2].pop("reasoning_content")
+                for m in messages:
+                    if m["role"] == "assistant":
+                        m["reasoning_effort"] = effort
+                full = self.render(messages, effort, return_dict=True, return_assistant_tokens_mask=True)
                 ids, mask = full["input_ids"], full["assistant_masks"]
                 trained = [i for i, m in zip(ids, mask) if m]
                 for i in (2, 4):
-                    prompt = self.render(self.messages[:i], effort, add_generation_prompt=True)
+                    prompt = self.render(messages[:i], effort, add_generation_prompt=True)
                     self.assertEqual(ids[:len(prompt)], prompt)
                     self.assertTrue(mask[len(prompt)])
                     self.assertFalse(mask[len(prompt)-1])
@@ -93,6 +100,44 @@ class AgentFormatTest(unittest.TestCase):
                 self.assertIn("call_1", target)
                 self.assertIn("Done", target)
                 self.assertEqual("think<|think_end|>" in target, effort != "off")
+
+    def test_thinking_history_survives_off_for_tool_continuation_and_new_user(self):
+        for history in (self.messages[:-1], self.messages + [{"role": "user", "content": "Next"}]):
+            for level in ("off", "low", "medium", "high"):
+                text = self.render(history, level, tokenize=False, add_generation_prompt=True)
+                self.assertEqual(text.count("<|think_start|>reasoning_effort=low\nthink<|think_end|>"), 1)
+                suffix = f"<|think_start|>reasoning_effort={level}\n" + ("<|think_end|>" if level == "off" else "")
+                self.assertTrue(text.endswith(suffix))
+        history = [dict(m) for m in self.messages]
+        history[2]["trainable"] = False
+        row = {"messages": history, "tools": self.tools, "reasoning_effort": "off"}
+        self.assertEqual(training_effort(row, self.tok), "off")
+        result = sft_example(row, self.tok, 2048, "agent")
+        active = [t for t in result["labels"] if t != -100]
+        self.assertEqual(active.count(self.tok.convert_tokens_to_ids("<|im_end|>")), 1)
+        self.assertNotIn(self.tok.convert_tokens_to_ids("<|think_end|>"), active)
+        text = self.render(history, "off", tokenize=False)
+        self.assertIn("<|think_start|>reasoning_effort=low\nthink<|think_end|>", text)
+
+    def test_current_effort_change_preserves_historical_tokens_and_effort_labels(self):
+        history = [dict(m) for m in self.messages]
+        history[2]["reasoning_effort"] = "high"
+        history[4]["reasoning_effort"] = "off"
+        history.append({"role": "user", "content": "Continue"})
+        base = self.render(history, "low", add_generation_prompt=False)
+        for level in ("off", "low", "medium", "high"):
+            opts = agent_generation_inputs(self.tok, history, self.tools, reasoning_effort=level)
+            tokens = opts["input_ids"][0].tolist()
+            self.assertEqual(tokens[:len(base)], base)
+            text = self.render(history, level, tokenize=False, add_generation_prompt=True)
+            self.assertIn("reasoning_effort=high\nthink<|think_end|>", text)
+            self.assertEqual(text.count("reasoning_effort="), 3)
+        row = {"messages": history[:-1], "tools": self.tools}
+        active = [i for i in sft_example(row, self.tok, 2048, "agent")["labels"] if i != -100]
+        targets = self.tok.decode(active).replace(" ", "")
+        self.assertNotIn("reasoning_effort", targets)
+        self.assertIn("think<|think_end|>", targets)
+        self.assertEqual(assistant_efforts(row["messages"], self.tok)[2]["reasoning_effort"], "high")
 
     def test_budget_closes_one_beam_and_allows_other_to_answer(self):
         start, end, eos = self.tok.convert_tokens_to_ids(["<|think_start|>", "<|think_end|>", "<|im_end|>"])
