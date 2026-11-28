@@ -1,0 +1,134 @@
+<div id="shiyan-forward-walk">
+  <style>
+    #shiyan-forward-walk {display:grid;gap:calc(var(--font-size-base)*.9);color:var(--foreground)}
+    #shiyan-forward-walk .stage-list {display:flex;gap:.35em;flex-wrap:wrap;align-items:center}
+    #shiyan-forward-walk .position {display:grid;grid-template-columns:auto minmax(8em,1fr) auto;gap:.65em;align-items:center}
+    #shiyan-forward-walk .blocks {display:grid;grid-template-columns:repeat(auto-fit,minmax(92px,1fr));gap:.65em .8em}
+    #shiyan-forward-walk .block {min-width:0;display:grid;gap:.23em}
+    #shiyan-forward-walk .marks {display:grid;grid-template-columns:repeat(8,1fr);gap:2px}
+    #shiyan-forward-walk .mark {height:.38em;background:var(--muted-foreground);opacity:.33}
+    #shiyan-forward-walk .mark.recent {background:var(--viz-series-1);opacity:1}
+    #shiyan-forward-walk .mark.selected {background:var(--viz-series-2);opacity:1}
+    #shiyan-forward-walk .mark.summary {background:var(--viz-series-3);opacity:1}
+    #shiyan-forward-walk .mark.future {visibility:hidden}
+    #shiyan-forward-walk .block small {color:var(--muted-foreground)}
+    #shiyan-forward-walk .state {min-height:2.8em}
+    #shiyan-forward-walk .controls {display:flex;align-items:center;gap:.5em;flex-wrap:wrap}
+    @media(max-width:400px){#shiyan-forward-walk .position{grid-template-columns:auto 1fr} #shiyan-forward-walk .position input{grid-row:2;grid-column:1/-1} #shiyan-forward-walk .blocks{grid-template-columns:repeat(3,minmax(0,1fr))}}
+  </style>
+  <header><h2>Shiyan-2 怎样算出下一个 token</h2><span class="text-small text-muted">默认 44.48M 模型 · 随机初始化 · 固定输入流的真实前向记录</span></header>
+  <div class="position"><label for="shiyan-pos">已读 token</label><input class="form-range" id="shiyan-pos" type="range" min="124" max="176" value="160"><output id="shiyan-pos-val" for="shiyan-pos" class="tabular-nums">160</output></div>
+  <nav class="stage-list" aria-label="计算顺序"></nav>
+  <div aria-live="polite"><h3 class="headline"></h3><p class="state"></p></div>
+  <div><div class="text-small text-muted">历史从左到右排列 · 每格一块，每个短条一个 token</div></div>
+  <div class="blocks"></div>
+  <div class="detail text-small tabular-nums"></div>
+  <div class="controls"><button type="button" class="btn btn-primary" data-play>播放计算</button><button type="button" class="btn" data-back>上一步</button><button type="button" class="btn" data-next>下一步</button></div>
+</div>
+<script>
+(() => {
+  const root = document.getElementById("shiyan-forward-walk");
+  const at = s => root.querySelector(s);
+  const trace = {"124":{"id":12421,"next":4150,"scores":[],"top":[]},"125":{"id":15241,"next":9484,"scores":[],"top":[]},"126":{"id":4301,"next":4150,"scores":[],"top":[]},"127":{"id":15975,"next":4150,"scores":[],"top":[]},"128":{"id":4505,"next":203,"scores":[],"top":[]},"129":{"id":10470,"next":203,"scores":[-8.9197,-5.3878,-4.3349,-4.2114,-4.61],"top":[4,3,5,2]},"130":{"id":1488,"next":4117,"scores":[-8.5932,-4.7012,-3.6168,-3.4414,-3.8014],"top":[4,3,5,2]},"131":{"id":5073,"next":3415,"scores":[-8.9152,-5.0619,-3.8603,-3.8266,-4.1348],"top":[4,3,5,2]},"132":{"id":715,"next":203,"scores":[-8.9277,-5.0752,-3.9505,-3.7588,-4.3434],"top":[4,3,5,2]},"133":{"id":12647,"next":203,"scores":[-8.9714,-5.3268,-4.2323,-4.1049,-4.2505],"top":[4,3,5,2]},"134":{"id":541,"next":3415,"scores":[-8.5162,-4.4771,-3.2456,-3.2148,-3.5298],"top":[4,3,5,2]},"135":{"id":9096,"next":3415,"scores":[-8.4346,-4.3391,-3.3959,-3.1409,-3.7669],"top":[4,3,5,2]},"136":{"id":10715,"next":3415,"scores":[-9.4317,-5.2089,-3.9117,-3.6239,-4.0428],"top":[4,3,5,2]},"137":{"id":6173,"next":3415,"scores":[-9.7185,-5.8613,-4.7638,-4.751,-4.8927],"top":[4,3,5,2]},"138":{"id":8710,"next":203,"scores":[-8.2673,-4.5436,-3.401,-3.5013,-3.769],"top":[3,4,5,2]},"139":{"id":10191,"next":3415,"scores":[-8.5247,-5.0752,-4.297,-4.1905,-4.3721],"top":[4,3,5,2]},"140":{"id":6886,"next":3415,"scores":[-9.2887,-5.0689,-4.1452,-4.4714,-4.9378],"top":[3,4,5,2]},"141":{"id":8324,"next":3415,"scores":[-9.1721,-4.7618,-3.696,-3.7551,-4.1967],"top":[3,4,5,2]},"142":{"id":1430,"next":1332,"scores":[-9.0767,-5.4774,-4.8753,-5.1169,-5.5161],"top":[3,4,2,5]},"143":{"id":6242,"next":3415,"scores":[-8.3093,-4.3014,-3.4239,-3.5847,-4.1554],"top":[3,4,5,2]},"144":{"id":1873,"next":15113,"scores":[-6.4449,-3.0535,-1.548,-2.1845,-2.2673],"top":[3,4,5,2]},"145":{"id":15460,"next":15113,"scores":[-6.5167,-2.6824,-1.8514,-2.2961,-2.6557,-2.9835],"top":[3,4,5,2]},"146":{"id":640,"next":15113,"scores":[-6.7519,-3.5385,-2.0837,-2.6195,-2.8023,-2.6715],"top":[3,4,6,5]},"147":{"id":14103,"next":2072,"scores":[-6.1086,-2.832,-1.6027,-2.3573,-2.8465,-3.0717],"top":[3,4,2,5]},"148":{"id":12153,"next":2072,"scores":[-6.3113,-2.4488,-1.2321,-1.7762,-2.1397,-2.1004],"top":[3,4,6,5]},"149":{"id":10357,"next":14585,"scores":[-7.4193,-3.9074,-2.6516,-3.3052,-3.6396,-3.5713],"top":[3,4,6,5]},"150":{"id":13266,"next":15113,"scores":[-7.1276,-3.3003,-1.6604,-2.4026,-2.661,-2.8219],"top":[3,4,5,6]},"151":{"id":14152,"next":8550,"scores":[-6.8442,-3.2894,-1.509,-2.1331,-2.4976,-2.394],"top":[3,4,6,5]},"152":{"id":1714,"next":2072,"scores":[-6.1515,-3.2335,-1.7284,-2.2366,-2.3273,-2.1078],"top":[3,6,4,5]},"153":{"id":13927,"next":8550,"scores":[-6.6291,-2.9743,-1.3759,-2.1063,-2.1707,-2.2051],"top":[3,4,5,6]},"154":{"id":8369,"next":8550,"scores":[-6.6681,-3.0336,-1.8581,-2.6846,-2.9461,-3.2686],"top":[3,4,5,2]},"155":{"id":239,"next":2072,"scores":[-6.3003,-3.4755,-2.1499,-2.979,-3.2391,-3.3075],"top":[3,4,5,6]},"156":{"id":10492,"next":15113,"scores":[-6.2436,-2.7664,-1.629,-2.1969,-2.1895,-2.3214],"top":[3,5,4,6]},"157":{"id":8481,"next":8550,"scores":[-6.1096,-3.0079,-1.0974,-1.8659,-2.2707,-2.6325],"top":[3,4,5,6]},"158":{"id":5273,"next":8550,"scores":[-5.9298,-2.5991,-0.9363,-1.7163,-1.9144,-2.1247],"top":[3,4,5,6]},"159":{"id":9858,"next":5379,"scores":[-6.2826,-3.1928,-1.949,-2.6884,-2.9489,-3.0573],"top":[3,4,5,6]},"160":{"id":10416,"next":9283,"scores":[-8.1859,-4.5939,-3.1079,-3.6949,-3.7766,-3.4647],"top":[3,6,4,5]},"161":{"id":10764,"next":210,"scores":[-7.2607,-4.2655,-2.8892,-3.498,-3.6621,-3.2371,-3.2241],"top":[3,7,6,4]},"162":{"id":10092,"next":210,"scores":[-6.8028,-3.3015,-1.6934,-2.1963,-2.5889,-2.2433,-2.4506],"top":[3,4,6,7]},"163":{"id":14046,"next":210,"scores":[-8.2574,-4.6716,-3.1459,-3.4861,-3.6254,-3.2337,-2.9802],"top":[7,3,6,4]},"164":{"id":13818,"next":9283,"scores":[-7.4483,-4.5764,-2.9743,-3.6358,-3.6722,-3.1599,-3.1257],"top":[3,7,6,4]},"165":{"id":6991,"next":210,"scores":[-7.3143,-4.0682,-2.5067,-3.1243,-3.1345,-2.7919,-2.7712],"top":[3,7,6,4]},"166":{"id":2163,"next":210,"scores":[-7.12,-3.4231,-1.8373,-2.7019,-2.8521,-2.9272,-3.0395],"top":[3,4,5,6]},"167":{"id":10995,"next":210,"scores":[-7.9511,-4.7239,-3.1265,-3.8322,-3.9242,-3.5935,-3.2138],"top":[3,7,6,4]},"168":{"id":8100,"next":210,"scores":[-7.8746,-5.1629,-3.6289,-3.9176,-3.744,-2.9811,-2.7464],"top":[7,6,3,5]},"169":{"id":3243,"next":210,"scores":[-6.7324,-3.9691,-2.3966,-2.9215,-3.0107,-2.4803,-2.3733],"top":[7,3,6,4]},"170":{"id":8865,"next":210,"scores":[-7.7345,-4.6185,-3.0908,-3.5198,-3.7321,-2.9209,-2.7201],"top":[7,6,3,4]},"171":{"id":112,"next":210,"scores":[-7.6825,-4.4478,-2.763,-3.3766,-3.1826,-2.4451,-2.2858],"top":[7,6,3,5]},"172":{"id":10824,"next":210,"scores":[-8.0125,-5.4683,-3.7151,-4.3006,-4.2474,-3.4078,-3.2839],"top":[7,6,3,5]},"173":{"id":15490,"next":5178,"scores":[-6.9648,-4.3058,-2.4314,-3.0047,-2.8393,-2.1662,-1.9129],"top":[7,6,3,5]},"174":{"id":8412,"next":9283,"scores":[-7.9722,-5.5355,-4.0798,-4.7588,-4.3505,-3.4658,-2.654],"top":[7,6,3,5]},"175":{"id":8956,"next":15113,"scores":[-7.3849,-4.6277,-3.3694,-4.1793,-3.9487,-3.1102,-2.3406],"top":[7,6,3,5]},"176":{"id":15626,"next":6802,"scores":[-6.396,-4.4869,-2.3621,-2.5315,-1.9381,-0.4373,-1.508],"top":[6,7,5,3]}};
+  const names = ["局部编码","块级全局","局部解码","旧块排名","原文回读","预测"];
+  const label = (tag, text, cls) => {
+    const e = document.createElement(tag);
+    e.textContent = text;
+    if (cls) e.className = cls;
+    return e;
+  };
+  let t = 160, step = 0, timer = null;
+  const buttons = names.map((name, i) => {
+    const b = label("button", (i+1) + " " + name, "btn");
+    b.type = "button";
+    b.addEventListener("click", () => change(i));
+    at("nav").append(b);
+    return b;
+  });
+  function save(){
+    window.openai?.setWidgetState?.({modelContent:{position:t,stage:step+1},privateContent:null})?.catch(()=>{});
+  }
+  function pause(){clearInterval(timer);timer=null;}
+  function change(i){pause();step=i;draw();save();}
+  function restore(data){
+    const m=data?.modelContent;
+    if(m && Number.isInteger(m.position) && m.position>=124 && m.position<=176 &&
+       Number.isInteger(m.stage) && m.stage>=1 && m.stage<=6 && (m.position!==t || m.stage!==step+1)){pause();t=m.position;step=m.stage-1;}
+    draw();
+  }
+  function draw(){
+    const row=trace[t], complete=Math.floor(t/16), newest=t-63, short=t<=128;
+    const boundary=t%16===0, chosen=new Set(row.top);
+    const describeBlocks=xs=>xs.map(i=>"B"+i).join("、");
+    const used=p=>short || p>=newest || chosen.has(Math.ceil(p/16));
+    const count=Array.from({length:t},(_,i)=>used(i+1)).filter(Boolean).length;
+    const titles=[
+      "每一层滑窗看第 "+newest+"–"+t+" 个位置",
+      boundary?"B"+complete+" 刚完成，执行 6 层块级全局 attention":"复用 B"+complete+" 完成时的全局上下文",
+      "把当前位置编码和最近完成块的上下文相加",
+      short?"短前缀直接全读":"给 "+row.scores.length+" 个旧块打分，选前 4 个",
+      "8 个查询头分别对 "+count+" 个原文位置做 attention",
+      "预测第 "+(t+1)+" 个 token"
+    ];
+    const states=[
+      "token ID "+row.id+" → 512 维词向量 → 3 层滑窗 attention 和 FFN。编码结果进入局部解码，同时投影为该位置的 K/V，留待原文回读。",
+      boundary?"取第 "+t+" 个位置的编码作为新块摘要。每一层都能看 B1 到 B"+complete+" 的摘要，输出当前块的 512 维全局上下文。":"最新块还差 "+(16-t%16)+" 个 token 才完成。本步跳过块间网络，沿用上一次的上下文。",
+      "相加后的 512 维向量经过 3 层滑窗 attention 和 FFN。用所得解码状态产生 8 个查询头，每头 64 维。",
+      short?"已读位置不超过 128，直接进入原文回读。":"8 个查询取均值；每个旧块的 16 个 token 键也取均值。两者做点积，所有头共享同一份排名。块摘要和这个路由键是分别计算的。",
+      short?"所有已读位置都可见。每个头对位置打分，用 softmax 权重加权求和各位置的 V。":"最近 64 个位置自动保留，再加上选中旧块中的位置，重叠只算一次。每个头在这些位置上重新打分，用 softmax 权重加权求和 V。",
+      "回读结果投影回 512 维，加回解码状态，经 RMSNorm 和共享词表头得到 16,384 个分数。本次最高分的 token ID 为 "+row.next+"。"
+    ];
+    at(".headline").textContent=titles[step];at(".state").textContent=states[step];
+    at("#shiyan-pos").value=t;at("output").textContent=t;
+    buttons.forEach((b,i)=>b.setAttribute("aria-pressed",String(i===step)));
+    const grid=at(".blocks");grid.replaceChildren();
+    for(let b=1;b<=Math.ceil(t/16);b++){
+      const first=16*b-15,last=Math.min(16*b,t), block=label("div","","block");
+      block.append(label("span","B"+b+" · "+first+"–"+last,"text-small tabular-nums"));
+      const marks=label("div","","marks");marks.setAttribute("aria-hidden","true");
+      for(let p=first;p<first+16;p++){
+        let cls="";
+        if(p>t)cls="future";
+        else if(step===1){if(p%16===0)cls="summary";}
+        else if(step===0 || step===2){if(p>=newest)cls="recent";}
+        else if(!short && chosen.has(b) && p<newest)cls="selected";
+        else if(short || p>=newest)cls="recent";
+        marks.append(label("span","","mark "+cls));
+      }
+      block.append(marks);
+      let note;
+      if(step===1)note=b>complete?"块未满":(b===complete?(boundary?"本步更新":"最近摘要"):"已完成摘要");
+      else if(step<3)note=last<newest?"窗外":first<newest?"部分在窗内":"在窗内";
+      else if(short)note="直接读取";
+      else if(step===3 && b<=row.scores.length)note=(chosen.has(b)?"入选 ":"跳过 ")+row.scores[b-1].toFixed(2);
+      else if(first>=newest)note="最近窗口";
+      else if(chosen.has(b))note=last>=newest?"入选＋近窗":"旧块入选";
+      else note=last>=newest?"仅近窗部分":"本步跳过";
+      block.append(label("small",note,"text-small"));grid.append(block);
+    }
+    const details=[
+      "显示单层的直接窗口；更早的信息也可经前一层的表示间接传入。",
+      "色条标出每个完整块的最后一个位置。旧块的逐 token K/V 同时保存在另一条路径。",
+      "解码层使用滑窗；用于选旧块的查询在这三层之后产生。",
+      short?"本步没有旧块排名。":"入选顺序："+describeBlocks(row.top)+"。分数是点积，负数也可以入选。",
+      "精读 "+count+" / "+t+" 个位置；其余 "+(t-count)+" 个位置继续留在缓存中。",
+      "拖动已读长度可查看同一固定输入流上的其他位置。预测 ID 来自随机权重，仅用于展示计算。"
+    ];
+    at(".detail").textContent=details[step];
+    at("[data-back]").disabled=step===0;at("[data-next]").disabled=step===5;
+    at("[data-play]").textContent=timer?"暂停":(step===5?"重新播放":"播放计算");
+  }
+  at("[data-back]").onclick=()=>change(Math.max(0,step-1));
+  at("[data-next]").onclick=()=>change(Math.min(5,step+1));
+  at("#shiyan-pos").oninput=e=>{pause();t=Number(e.target.value);draw();};
+  at("#shiyan-pos").onchange=save;
+  at("[data-play]").onclick=()=>{
+    if(timer){pause();draw();return;}
+    if(step===5)step=0;
+    timer=setInterval(()=>{step++;if(step===5)pause();draw();save();},3200);
+    draw();save();
+  };
+  window.addEventListener("openai:set_globals",e=>{if(e.detail?.globals?.widgetState)restore(e.detail.globals.widgetState);});
+  restore(window.openai?.widgetState);
+})();
+</script>
