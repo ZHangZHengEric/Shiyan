@@ -1,6 +1,7 @@
 import json
 import os
 from dataclasses import dataclass
+from importlib.resources import files
 from pathlib import Path
 
 import torch
@@ -17,6 +18,7 @@ from transformers import (
 )
 from transformers.trainer_utils import get_last_checkpoint, speed_metrics
 
+from shiyan.agent import AGENT_OUTPUT_TOKENS, AGENT_TEMPLATE
 from shiyan.data import PackedTokenDataset, build_dataset
 from shiyan.tokenizer import CONTROL, RESERVED_TOKENS, SPECIAL_TOKENS
 
@@ -31,6 +33,7 @@ class InputArguments:
     model_config: str | None = None
     validation_file: str | None = None
     stage: str = "pretrain"
+    sft_format: str = "extraction"
     max_seq_length: int = 2048
     init_from: str | None = None
     attention_backend: str = "sdpa"
@@ -80,6 +83,8 @@ def main() -> None:
     inputs, training = parser.parse_args_into_dataclasses()
     if inputs.stage not in {"pretrain", "sft"}:
         parser.error("--stage must be pretrain or sft")
+    if inputs.sft_format not in {"extraction", "agent"} or (inputs.sft_format == "agent" and inputs.stage != "sft"):
+        parser.error("--sft_format agent requires --stage sft")
     if inputs.attention_backend not in {"eager", "sdpa", "flash_attention_2", PACKED_SLIDING_BACKEND}:
         parser.error("unsupported --attention_backend")
     use_packed_sliding = inputs.attention_backend == PACKED_SLIDING_BACKEND
@@ -119,6 +124,12 @@ def main() -> None:
         if getattr(tokenizer, name) != token:
             parser.error(f"incorrect tokenizer {name}")
 
+    if inputs.sft_format == "agent":
+        if any(t not in tokenizer.all_special_tokens for t in (*AGENT_OUTPUT_TOKENS, "<|think_start|>", "<|tool|>")):
+            parser.error("agent SFT requires the Shiyan reasoning and tool tokens")
+        tokenizer.chat_template = AGENT_TEMPLATE
+    elif inputs.stage == "sft" and tokenizer.chat_template == AGENT_TEMPLATE:
+        tokenizer.chat_template = files("shiyan").joinpath("chat_template.jinja").read_text(encoding="utf-8")
     source = resume or inputs.init_from
     if source:
         saved_tokenizer = AutoTokenizer.from_pretrained(source, local_files_only=True)
@@ -153,9 +164,9 @@ def main() -> None:
         setattr(config, f"{name}_id", getattr(tokenizer, f"{name}_id"))
 
     with training.main_process_first(desc="tokenize training data"):
-        train_data = build_dataset(inputs.train_file, inputs.stage, tokenizer, inputs.max_seq_length)
+        train_data = build_dataset(inputs.train_file, inputs.stage, tokenizer, inputs.max_seq_length, inputs.sft_format)
         validation_data = (
-            build_dataset(inputs.validation_file, inputs.stage, tokenizer, inputs.max_seq_length)
+            build_dataset(inputs.validation_file, inputs.stage, tokenizer, inputs.max_seq_length, inputs.sft_format)
             if inputs.validation_file else None
         )
 
@@ -174,9 +185,11 @@ def main() -> None:
         model = AutoModelForCausalLM.from_config(**model_options)
     reserved_ids = {vocab[token] for token in RESERVED_TOKENS if token in vocab}
     if reserved_ids:
-        model.generation_config.suppress_tokens = sorted(
-            reserved_ids.union(model.generation_config.suppress_tokens or ())
-        )
+        suppressed = reserved_ids.union(model.generation_config.suppress_tokens or ())
+        if inputs.sft_format == "agent":
+            suppressed.difference_update(vocab[token] for token in AGENT_OUTPUT_TOKENS)
+            model.generation_config.eos_token_id = [vocab["<|im_end|>"], tokenizer.eos_token_id]
+        model.generation_config.suppress_tokens = sorted(suppressed)
     if training.process_index == 0:
         print(f"Trainable parameters: {model.num_parameters(only_trainable=True):,}", flush=True)
     training.prediction_loss_only = True

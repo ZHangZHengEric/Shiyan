@@ -1,0 +1,40 @@
+{%- set effort = reasoning_effort | default('off') %}
+{%- if effort not in ['off', 'low', 'medium', 'high'] %}{{- raise_exception('Invalid reasoning_effort') }}{%- endif %}
+{%- set prefix = '<|assistant|>\n<|think_start|>' + ('<|think_end|>' if effort == 'off' else '') %}
+{%- macro safe(value) -%}{{- value | replace('<|', '\\u003c|') -}}{%- endmacro %}
+{{- bos_token + '<|system|>\n' }}
+{%- if messages and messages[0].role == 'system' %}
+    {%- set system_text = messages[0].content %}
+    {# The pinned search corpus describes a plaintext Thought/Search/Observation wire format. #}
+    {%- if system_text.startswith('You are an expert search agent.') %}
+        {%- set legacy_format = "7. ** Response Format ** - The response format must be as follows, the angular brackets should be replaced with the actual content:\n  - Thought: <Explain your next step>\n  - Search: <Tool Call>\n  - Observation: <Concise summary of findings>\n  ... (repeat thought, search, observation as needed) ...\n  - Final Answer: <The Entity>, replace <The Entity> with the actual answer." %}
+        {%- set system_text = system_text | replace(legacy_format, 'Use the declared search tools and their returned observations.') %}
+    {%- endif %}
+    {{- safe(system_text) + '\n' }}
+{%- endif %}
+{{- 'reasoning_effort=' + effort }}
+{%- if tools %}{{- '\n<|tools|>\n' + safe(tools | tojson(ensure_ascii=False, separators=(',', ':'))) }}{%- endif %}
+{{- '<|im_end|>\n' }}
+{%- for m in messages %}
+    {%- if m.role == 'system' %}
+        {%- if not loop.first %}{{- raise_exception('Unexpected system message') }}{%- endif %}
+    {%- elif m.role == 'user' %}
+        {{- '<|user|>\n' + safe(m.content) + '<|im_end|>\n' }}
+    {%- elif m.role == 'tool' %}
+        {{- '<|tool|>\n' + safe({'tool_call_id': m.tool_call_id, 'name': m.name | default(''), 'content': m.content} | tojson(ensure_ascii=False, separators=(',', ':'))) + '<|im_end|>\n' }}
+    {%- elif m.role == 'assistant' %}
+        {{- prefix }}
+        {%- generation %}
+            {%- if effort != 'off' %}{{- safe(m.reasoning_content | default('', true)) + '<|think_end|>' }}{%- endif %}
+            {{- safe(m.content | default('', true)) }}
+            {%- for call in m.tool_calls | default([], true) %}
+                {{- '<|tool_call|>' + safe(call | tojson(ensure_ascii=False, separators=(',', ':'))) + '<|tool_call_end|>' }}
+            {%- endfor %}
+            {{- '<|im_end|>' }}
+        {%- endgeneration %}
+        {{- '\n' }}
+    {%- else %}
+        {{- raise_exception('Unknown agent message role') }}
+    {%- endif %}
+{%- endfor %}
+{%- if add_generation_prompt %}{{- prefix }}{%- endif %}

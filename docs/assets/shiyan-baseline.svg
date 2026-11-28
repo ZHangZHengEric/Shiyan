@@ -1,0 +1,32 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="960" height="194" viewBox="0 0 960 194" role="img" aria-labelledby="title desc">
+  <title id="title">拾言基线的十二层注意力</title>
+  <desc id="desc">从左至右，三层局部注意力后接一层全局注意力，重复三次。局部层窗口为 512 token，全局层可读最多 2048 token 的当前前缀。</desc>
+  <defs>
+    <g id="layers">
+      <g fill="#c8e4dc" stroke="#82b5a5">
+        <rect width="60" height="38" rx="4"/>
+        <rect x="69" width="60" height="38" rx="4"/>
+        <rect x="138" width="60" height="38" rx="4"/>
+      </g>
+      <rect x="207" width="60" height="38" rx="4" fill="#293f60"/>
+      <g font-size="15" text-anchor="middle" fill="#154c40">
+        <text x="30" y="25">局部</text><text x="99" y="25">局部</text><text x="168" y="25">局部</text>
+        <text x="237" y="25" fill="#fff">全局</text>
+      </g>
+    </g>
+  </defs>
+  <g font-family="system-ui, 'PingFang SC', 'Microsoft YaHei', sans-serif">
+    <rect width="960" height="194" rx="12" fill="#f3f6f4"/>
+    <text x="36" y="42" fill="#152c30" font-size="24" font-weight="650">基线剖面：从第 1 层到第 12 层</text>
+    <g font-size="14" fill="#49645e">
+      <text x="36" y="80">第 1–4 层</text><text x="343" y="80">第 5–8 层</text><text x="650" y="80">第 9–12 层</text>
+    </g>
+    <use xlink:href="#layers" x="36" y="92"/>
+    <use xlink:href="#layers" x="343" y="92"/>
+    <use xlink:href="#layers" x="650" y="92"/>
+    <g fill="none" stroke="#6d837d" stroke-linecap="round" stroke-linejoin="round" stroke-width="2">
+      <path d="M311 111h23m-6-5 6 5-6 5"/><path d="M618 111h23m-6-5 6 5-6 5"/>
+    </g>
+    <text x="36" y="167" fill="#29453f" font-size="16">局部层直接读取最近 512 个 token；全局层读取整个可见前缀，基线上限为 2,048 个 token。</text>
+  </g>
+</svg>

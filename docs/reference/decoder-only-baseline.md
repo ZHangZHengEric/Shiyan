@@ -1,6 +1,6 @@
 # Shiyan 的 decoder-only 基线
 
-这份 2026-11-26 的提案现作为[拾言架构实验](../README.md)的首个候选设计。下文的模型规模、上下文目标和性能预算均为此方案的实验设定。
+这份 2026-11-26 的提案现作为[拾言架构实验](../../README.md)的首个候选设计。下文的模型规模、上下文目标和性能预算均为此方案的实验设定。
 
 一个轻量级结构化抽取模型。给它一份 schema，每来一段文本，就返回一份结构化结果。
 
@@ -10,7 +10,7 @@
 
 调用方可用 `session = begin(prompt, schema)` 建立会话，再以 `session.append(source) → result` 获取每轮快照；单次调用保留 `extract(source, schema, prompt=None)` 作为便捷入口。这些是拟议接口。指令定义跨轮取舍，如“取最终有效数量”或“取首次订购数量”；schema 定义记录粒度、字段含义、类型和缺失表示。任务或 schema 改变时，以新的头部重放相关原文。
 
-训练与推理采用 [对话模板](training.md)。会话开头写入 `system` 指令，并用下一节的 schema 声明 `submit_extraction` 工具。每轮用 `user` 消息传递消息 ID、说话人和原文，再由 `assistant` 调用工具提交完整快照。以下省略了序列化边界。
+训练与推理采用 [对话模板](../guides/training.md)。会话开头写入 `system` 指令，并用下一节的 schema 声明 `submit_extraction` 工具。每轮用 `user` 消息传递消息 ID、说话人和原文，再由 `assistant` 调用工具提交完整快照。以下省略了序列化边界。
 
 ```text
 [指令] 提取最终有效的订购明细。将明确的更正应用到对应订购人，按首次提及顺序排列。

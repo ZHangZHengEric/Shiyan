@@ -1,0 +1,16 @@
+{
+  "verified_files": 22,
+  "counts": {
+    "rows": 1246889,
+    "tool_calls": 2251141,
+    "payload_bytes": 24204363977,
+    "en_tool": 766612,
+    "native_thinking_tool": 664736,
+    "derived_direct_tool": 101876,
+    "zh_tool": 499,
+    "native_direct_tool": 499
+  },
+  "distinct_validation_prompts": 11265,
+  "overlapping_train_prompts": 0,
+  "preview_rows": 601
+}

@@ -1,0 +1,375 @@
+{
+  "sources": [
+    {
+      "output": "nvidia/Nemotron-SFT-Agentic-v2/data/interactive_agent.jsonl.sft.jsonl",
+      "source_sha256": "feb46c6410ae4bec40255b31e66c0c522bb69aba9288debeb9c1c430944a243d",
+      "counts": {
+        "payload_bytes": 5683742932,
+        "train": 275733,
+        "native_thinking": 245674,
+        "multi_user": 208667,
+        "tool": 255853,
+        "multi_user_with_tools": 196673,
+        "multi_call_round": 175294,
+        "single_user_multi_call_round": 14518,
+        "derived_direct": 32915,
+        "validation": 2861,
+        "native_direct": 5
+      },
+      "rejected": {},
+      "languages": {
+        "en": 278594
+      },
+      "files": {
+        "train": {
+          "bytes": 5653597773,
+          "sha256": "cbc359a89254345384a0b43f31151fa6417f9b6a7555ecd3120145fa67ed4ffb"
+        },
+        "validation": {
+          "bytes": 58729348,
+          "sha256": "066b2ee108cb28f7b12033e91424d49764b6b528b5d5e963b7b00c4495ec3ae8"
+        }
+      }
+    },
+    {
+      "output": "nvidia/Nemotron-SFT-Agentic-v2/data/search.jsonl.sft.jsonl",
+      "source_sha256": "4925311cc7e66af5672aaf2a375ce1c4ab88f030527025d48b831a7a70d61061",
+      "counts": {
+        "payload_bytes": 103272214,
+        "train": 1173,
+        "native_thinking": 1181,
+        "multi_user": 0,
+        "tool": 1182,
+        "multi_user_with_tools": 0,
+        "multi_call_round": 1182,
+        "single_user_multi_call_round": 1182,
+        "validation": 9,
+        "derived_direct": 1
+      },
+      "rejected": {
+        "visible_analysis_marker": 460
+      },
+      "languages": {
+        "en": 1182
+      },
+      "files": {
+        "train": {
+          "bytes": 102688758,
+          "sha256": "e7de528382e6a1733113c457e9c6b98e8967ac560eb4d5a9a92de0c5b5145bb8"
+        },
+        "validation": {
+          "bytes": 702626,
+          "sha256": "04f98232663117e46da6d3a5a506e4917aed59a44540cd5a5acca949e5690671"
+        }
+      }
+    },
+    {
+      "output": "nvidia/Nemotron-SFT-Agentic-v2/data/tool_calling.jsonl.sft.jsonl",
+      "source_sha256": "80d4606e484a0c68f97e5baac1fd29db730440cef38163e6fa607cf5b2cad1ba",
+      "counts": {
+        "payload_bytes": 11614387320,
+        "train": 530671,
+        "native_thinking": 467004,
+        "multi_user": 132155,
+        "tool": 509577,
+        "multi_user_with_tools": 131282,
+        "multi_call_round": 370511,
+        "single_user_multi_call_round": 239518,
+        "validation": 5295,
+        "derived_direct": 68960,
+        "native_direct": 2
+      },
+      "rejected": {
+        "visible_analysis_marker": 14
+      },
+      "languages": {
+        "en": 535966
+      },
+      "files": {
+        "train": {
+          "bytes": 11555041271,
+          "sha256": "fe9c8e47c1310935157e890f0d29dea9a100a62645989dfb1fe133c1901c3ebf"
+        },
+        "validation": {
+          "bytes": 114466127,
+          "sha256": "7d438d78e3766ab5307c0dc93a2c1448456d7cc8860c5638006d7a4287a4e14f"
+        }
+      }
+    },
+    {
+      "output": "nvidia/Nemotron-SFT-Multilingual-v1/data/super-v3_math_zh_translated_final.jsonl.sft.jsonl",
+      "source_sha256": "9f499aead85ddebab31d75fea2f56736c9bdc81d596c27ce63e296a3d7bd8db4",
+      "counts": {
+        "payload_bytes": 5089374717,
+        "train": 87753,
+        "native_thinking": 88594,
+        "multi_user": 0,
+        "tool": 0,
+        "multi_user_with_tools": 0,
+        "multi_call_round": 0,
+        "single_user_multi_call_round": 0,
+        "validation": 841
+      },
+      "rejected": {},
+      "languages": {
+        "zh": 88594
+      },
+      "files": {
+        "train": {
+          "bytes": 5053751985,
+          "sha256": "7aee82b52d2c68a1fa5df63a27df73b1aee17d5b10eea443d25e1542fec9e8ee"
+        },
+        "validation": {
+          "bytes": 46597282,
+          "sha256": "f7a43e7578917bacc078f5025805fd2c28ff1dc983cd3b1147a6ec5eef5849ce"
+        }
+      }
+    },
+    {
+      "output": "nvidia/Nemotron-SFT-Safety-v2/data/train.jsonl.sft.jsonl",
+      "source_sha256": "c09685b92fb9796c40bc4f0b4afb61b1c0b356cbcf243eb17e0b5be374804f30",
+      "counts": {
+        "payload_bytes": 472031737,
+        "train": 129028,
+        "native_thinking": 130344,
+        "multi_user": 0,
+        "tool": 0,
+        "multi_user_with_tools": 0,
+        "multi_call_round": 0,
+        "single_user_multi_call_round": 0,
+        "validation": 1316
+      },
+      "rejected": {
+        "identity_claim_assistant": 4,
+        "identity_question": 1,
+        "visible_analysis_marker": 1
+      },
+      "languages": {
+        "en": 43518,
+        "fr": 14497,
+        "de": 14473,
+        "es": 14450,
+        "ja": 14494,
+        "zh": 14453,
+        "it": 14459
+      },
+      "files": {
+        "train": {
+          "bytes": 480606571,
+          "sha256": "06fac8c775c3ca454bfcf94c39ef7303219c17ffa70dadcde4547266ff5715c7"
+        },
+        "validation": {
+          "bytes": 4739498,
+          "sha256": "0ec040dc2475e52ff372dbd74ea3e00e42a5c3d357314f152dd839e257067b5f"
+        }
+      }
+    },
+    {
+      "output": "HuggingFaceH4/ultrachat_200k/data/train_sft-00000-of-00003-a3ecf92756993583.parquet.sft.jsonl",
+      "source_sha256": "0046a152c06fbc4eb87470c6010aaae62930b660db85e4d34102ec7a8a711fc3",
+      "counts": {
+        "payload_bytes": 412629052,
+        "train": 68608,
+        "native_direct": 69278,
+        "multi_user": 69274,
+        "tool": 0,
+        "multi_user_with_tools": 0,
+        "multi_call_round": 0,
+        "single_user_multi_call_round": 0,
+        "validation": 670
+      },
+      "rejected": {
+        "identity_claim_assistant": 1
+      },
+      "languages": {
+        "en": 69278
+      },
+      "files": {
+        "train": {
+          "bytes": 415550710,
+          "sha256": "4df5c3018ee32255ccc7c14bef1c1c3e653d0e0c3ff6821c5141eeb5c845d2d9"
+        },
+        "validation": {
+          "bytes": 4064315,
+          "sha256": "c443ae48075fdd444e90df9554e1809c9ea6d0e60e14a0453ceffb386d0de6b9"
+        }
+      }
+    },
+    {
+      "output": "HuggingFaceH4/ultrachat_200k/data/train_sft-00001-of-00003-0a1804bcb6ae68c6.parquet.sft.jsonl",
+      "source_sha256": "48e496f50bc9b0e20fe124ebac88b41fa2a614496b5cba1ff0ebc816fbba7e4c",
+      "counts": {
+        "payload_bytes": 413150082,
+        "validation": 722,
+        "native_direct": 69271,
+        "multi_user": 69267,
+        "tool": 0,
+        "multi_user_with_tools": 0,
+        "multi_call_round": 0,
+        "single_user_multi_call_round": 0,
+        "train": 68549
+      },
+      "rejected": {},
+      "languages": {
+        "en": 69271
+      },
+      "files": {
+        "train": {
+          "bytes": 415740930,
+          "sha256": "230fd87544be5f1f8e421e05391443618dfa6735314662c2b10a2c6d55523895"
+        },
+        "validation": {
+          "bytes": 4394424,
+          "sha256": "1c62007424709889a6c966a8d60344710b40f1cfd9a14f8a7566dee2f4df1147"
+        }
+      }
+    },
+    {
+      "output": "HuggingFaceH4/ultrachat_200k/data/train_sft-00002-of-00003-ee46ed25cfae92c6.parquet.sft.jsonl",
+      "source_sha256": "289edd9d93fc5a5324ba82209db46332e8f4c6f68f0f4c42b104187aca5d7be9",
+      "counts": {
+        "payload_bytes": 413659203,
+        "train": 68594,
+        "native_direct": 69284,
+        "multi_user": 69281,
+        "tool": 0,
+        "multi_user_with_tools": 0,
+        "multi_call_round": 0,
+        "single_user_multi_call_round": 0,
+        "validation": 690
+      },
+      "rejected": {},
+      "languages": {
+        "en": 69284
+      },
+      "files": {
+        "train": {
+          "bytes": 416436775,
+          "sha256": "8e8a24253a927ba2c498a61da044abc8e4bdcf4764358c158c67e8e287e8d551"
+        },
+        "validation": {
+          "bytes": 4209006,
+          "sha256": "c359d3117a66614c2c091c09680b6923cc969892757f533ddab42520c747cd8b"
+        }
+      }
+    },
+    {
+      "output": "llamafactory/glaive_toolcall_zh/glaive_toolcall_zh_1k.json.sft.jsonl",
+      "source_sha256": "41d0d7c3db4560552c61044b6f07b1b8b9e59f68a8a533c0dc8e8597862f3309",
+      "counts": {
+        "payload_bytes": 716170,
+        "train": 495,
+        "native_direct": 499,
+        "multi_user": 375,
+        "tool": 499,
+        "multi_user_with_tools": 375,
+        "multi_call_round": 168,
+        "single_user_multi_call_round": 0,
+        "validation": 4
+      },
+      "rejected": {},
+      "languages": {
+        "zh": 499
+      },
+      "files": {
+        "train": {
+          "bytes": 760525,
+          "sha256": "e0b62d04f8c0070c9985d2f1a62ac9e18d370e6367cccff57c2e3d1d7cc47748"
+        },
+        "validation": {
+          "bytes": 4993,
+          "sha256": "da4d672e4f811116c8668541e287397fdb22a7af4c719e18293018a29325da49"
+        }
+      }
+    },
+    {
+      "output": "CohereLabs/aya_dataset/data/train-00000-of-00001.parquet.sft.jsonl",
+      "source_sha256": "75d51b789e8c8324615a05de57b43f336fe177c2880ea125b05e4ca464fac779",
+      "counts": {
+        "payload_bytes": 1398296,
+        "train": 3824,
+        "native_direct": 3865,
+        "multi_user": 0,
+        "tool": 0,
+        "multi_user_with_tools": 0,
+        "multi_call_round": 0,
+        "single_user_multi_call_round": 0,
+        "validation": 41
+      },
+      "rejected": {
+        "reviewed_incorrect_answer": 1
+      },
+      "languages": {
+        "zh": 3865
+      },
+      "files": {
+        "train": {
+          "bytes": 1926778,
+          "sha256": "3dacdbf2dc5d1922d625b62c4e9231223dc80c7ac96b9c38d2ec230e053298e1"
+        },
+        "validation": {
+          "bytes": 19746,
+          "sha256": "4d0cda052cb5b2b3652a52b55ce2d8cdfd7262daf8bf8aeabb91d2101d629856"
+        }
+      }
+    },
+    {
+      "output": "shiyan/identity.jsonl",
+      "source_sha256": "f3591bb3a4e55a90603f8026becf53ce126e3663ceb75064735486081841b303",
+      "counts": {
+        "payload_bytes": 2254,
+        "train": 10,
+        "native_direct": 12,
+        "multi_user": 3,
+        "tool": 0,
+        "multi_user_with_tools": 0,
+        "multi_call_round": 0,
+        "single_user_multi_call_round": 0,
+        "validation": 2
+      },
+      "rejected": {},
+      "languages": {
+        "zh": 7,
+        "en": 5
+      },
+      "files": {
+        "train": {
+          "bytes": 2881,
+          "sha256": "20f29777cb4e65cacdb661f69ed10f2811f1bdee1e6a99bdc89d5527837d171e"
+        },
+        "validation": {
+          "bytes": 540,
+          "sha256": "b91b943f6ecc2f076e1901838c67b5ab85a848e5ef50d537e55a55bb503a48ca"
+        }
+      }
+    }
+  ],
+  "counts": {
+    "payload_bytes": 24204363977,
+    "train": 1234438,
+    "native_thinking": 932797,
+    "multi_user": 549022,
+    "tool": 767111,
+    "multi_user_with_tools": 328330,
+    "multi_call_round": 547155,
+    "single_user_multi_call_round": 255218,
+    "derived_direct": 101876,
+    "validation": 12451,
+    "native_direct": 212216
+  },
+  "rejected": {
+    "visible_analysis_marker": 475,
+    "identity_claim_assistant": 5,
+    "identity_question": 1,
+    "reviewed_incorrect_answer": 1
+  },
+  "languages": {
+    "en": 1067098,
+    "zh": 107418,
+    "fr": 14497,
+    "de": 14473,
+    "es": 14450,
+    "ja": 14494,
+    "it": 14459
+  }
+}

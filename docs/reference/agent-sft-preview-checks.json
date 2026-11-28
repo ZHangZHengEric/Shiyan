@@ -1,0 +1,183 @@
+{
+  "context_length": 2048,
+  "totals": {
+    "reviewed": 601,
+    "high": 151,
+    "medium": 122,
+    "off": 318,
+    "fits_context": 320,
+    "low": 10
+  },
+  "shards": [
+    {
+      "file": "nvidia/Nemotron-SFT-Agentic-v2/data/interactive_agent.jsonl.sft.jsonl",
+      "split": "validation",
+      "reviewed": 32,
+      "fits_context": 0,
+      "high": 10,
+      "medium": 18,
+      "off": 4
+    },
+    {
+      "file": "nvidia/Nemotron-SFT-Agentic-v2/data/search.jsonl.sft.jsonl",
+      "split": "validation",
+      "reviewed": 9,
+      "fits_context": 0,
+      "high": 9
+    },
+    {
+      "file": "nvidia/Nemotron-SFT-Agentic-v2/data/tool_calling.jsonl.sft.jsonl",
+      "split": "validation",
+      "reviewed": 32,
+      "fits_context": 5,
+      "high": 15,
+      "off": 4,
+      "medium": 10,
+      "low": 3
+    },
+    {
+      "file": "nvidia/Nemotron-SFT-Multilingual-v1/data/super-v3_math_zh_translated_final.jsonl.sft.jsonl",
+      "split": "validation",
+      "reviewed": 32,
+      "fits_context": 0,
+      "high": 32
+    },
+    {
+      "file": "nvidia/Nemotron-SFT-Safety-v2/data/train.jsonl.sft.jsonl",
+      "split": "validation",
+      "reviewed": 32,
+      "fits_context": 29,
+      "medium": 30,
+      "high": 1,
+      "low": 1
+    },
+    {
+      "file": "HuggingFaceH4/ultrachat_200k/data/train_sft-00000-of-00003-a3ecf92756993583.parquet.sft.jsonl",
+      "split": "validation",
+      "reviewed": 32,
+      "fits_context": 24,
+      "off": 32
+    },
+    {
+      "file": "HuggingFaceH4/ultrachat_200k/data/train_sft-00001-of-00003-0a1804bcb6ae68c6.parquet.sft.jsonl",
+      "split": "validation",
+      "reviewed": 32,
+      "fits_context": 22,
+      "off": 32
+    },
+    {
+      "file": "HuggingFaceH4/ultrachat_200k/data/train_sft-00002-of-00003-ee46ed25cfae92c6.parquet.sft.jsonl",
+      "split": "validation",
+      "reviewed": 32,
+      "fits_context": 24,
+      "off": 32
+    },
+    {
+      "file": "llamafactory/glaive_toolcall_zh/glaive_toolcall_zh_1k.json.sft.jsonl",
+      "split": "validation",
+      "reviewed": 4,
+      "fits_context": 4,
+      "off": 4
+    },
+    {
+      "file": "CohereLabs/aya_dataset/data/train-00000-of-00001.parquet.sft.jsonl",
+      "split": "validation",
+      "reviewed": 32,
+      "fits_context": 32,
+      "off": 32
+    },
+    {
+      "file": "shiyan/identity.jsonl",
+      "split": "validation",
+      "reviewed": 2,
+      "fits_context": 2,
+      "off": 2
+    },
+    {
+      "file": "nvidia/Nemotron-SFT-Agentic-v2/data/interactive_agent.jsonl.sft.jsonl",
+      "split": "train",
+      "reviewed": 32,
+      "fits_context": 0,
+      "medium": 18,
+      "high": 10,
+      "low": 1,
+      "off": 3
+    },
+    {
+      "file": "nvidia/Nemotron-SFT-Agentic-v2/data/search.jsonl.sft.jsonl",
+      "split": "train",
+      "reviewed": 32,
+      "fits_context": 0,
+      "high": 31,
+      "medium": 1
+    },
+    {
+      "file": "nvidia/Nemotron-SFT-Agentic-v2/data/tool_calling.jsonl.sft.jsonl",
+      "split": "train",
+      "reviewed": 32,
+      "fits_context": 5,
+      "high": 7,
+      "medium": 21,
+      "off": 3,
+      "low": 1
+    },
+    {
+      "file": "nvidia/Nemotron-SFT-Multilingual-v1/data/super-v3_math_zh_translated_final.jsonl.sft.jsonl",
+      "split": "train",
+      "reviewed": 32,
+      "fits_context": 0,
+      "high": 32
+    },
+    {
+      "file": "nvidia/Nemotron-SFT-Safety-v2/data/train.jsonl.sft.jsonl",
+      "split": "train",
+      "reviewed": 32,
+      "fits_context": 24,
+      "medium": 24,
+      "low": 4,
+      "high": 4
+    },
+    {
+      "file": "HuggingFaceH4/ultrachat_200k/data/train_sft-00000-of-00003-a3ecf92756993583.parquet.sft.jsonl",
+      "split": "train",
+      "reviewed": 32,
+      "fits_context": 21,
+      "off": 32
+    },
+    {
+      "file": "HuggingFaceH4/ultrachat_200k/data/train_sft-00001-of-00003-0a1804bcb6ae68c6.parquet.sft.jsonl",
+      "split": "train",
+      "reviewed": 32,
+      "fits_context": 27,
+      "off": 32
+    },
+    {
+      "file": "HuggingFaceH4/ultrachat_200k/data/train_sft-00002-of-00003-ee46ed25cfae92c6.parquet.sft.jsonl",
+      "split": "train",
+      "reviewed": 32,
+      "fits_context": 27,
+      "off": 32
+    },
+    {
+      "file": "llamafactory/glaive_toolcall_zh/glaive_toolcall_zh_1k.json.sft.jsonl",
+      "split": "train",
+      "reviewed": 32,
+      "fits_context": 32,
+      "off": 32
+    },
+    {
+      "file": "CohereLabs/aya_dataset/data/train-00000-of-00001.parquet.sft.jsonl",
+      "split": "train",
+      "reviewed": 32,
+      "fits_context": 32,
+      "off": 32
+    },
+    {
+      "file": "shiyan/identity.jsonl",
+      "split": "train",
+      "reviewed": 10,
+      "fits_context": 10,
+      "off": 10
+    }
+  ]
+}

@@ -1,6 +1,6 @@
-# 拾言预训练计划与复现指南
+# 30M token 双卡预训练对照
 
-按以下步骤从公开原始数据复现 **30M token 双卡预训练**。[模型配置](../configs/model-44m.json)为 44.58M 参数、9 层 512-token 滑窗加 3 层全局注意力。
+按以下步骤从公开原始数据复现 **30M token 双卡预训练**。[模型配置](../../configs/model-44m.json)为 44.58M 参数、9 层 512-token 滑窗加 3 层全局注意力。
 
 ## 环境
 
@@ -19,7 +19,7 @@ python -m pip install -e '.[train]' \
 
 ## 1. 下载原始语料
 
-[分片清单](pretraining-sources.tsv)锁定 revision 与 SHA-256。试跑只用 `pilot` 的 14 个分片（18.60 GB），来自 [FineWeb2-HQ](https://huggingface.co/datasets/epfml/FineWeb2-HQ) 和 [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu)。单独存放，保持抽样顺序。网页语料按数据卡标注 ODC-By 1.0 和 Common Crawl 使用条款，[Wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia)标注 CC BY-SA 3.0 和 GFDL。
+[分片清单](../pretraining-sources.tsv)锁定 revision 与 SHA-256。试跑只用 `pilot` 的 14 个分片（18.60 GB），来自 [FineWeb2-HQ](https://huggingface.co/datasets/epfml/FineWeb2-HQ) 和 [FineWeb-Edu](https://huggingface.co/datasets/HuggingFaceFW/fineweb-edu)。单独存放，保持抽样顺序。网页语料按数据卡标注 ODC-By 1.0 和 Common Crawl 使用条款，[Wikipedia](https://huggingface.co/datasets/wikimedia/wikipedia)标注 CC BY-SA 3.0 和 GFDL。
 
 ```bash
 # 在 Bash 中执行。扩容下载时将 SCOPE 改为 all，RAW 改用独立的 data/raw-expanded。
@@ -49,18 +49,18 @@ done < docs/pretraining-sources.tsv
 先抽取 1 GiB 正文训练 16,384 词 BPE，再用同一分词器抽取 30M 正文 token，目标中文 75%、英文 25%。脚本清洗、去重并按文档哈希分出训练和验证集。输出目录须尚未创建。
 
 ```bash
-python scripts/prepare_pretrain.py --raw-dir data/raw-pilot \
+python scripts/corpus/prepare_pretrain.py --raw-dir data/raw-pilot \
   --sample-mib 1024 --output-dir runs/tokenizer-sample-v1
 bash scripts/train_tokenizer.sh --input runs/tokenizer-sample-v1/train.jsonl \
   --eval-input runs/tokenizer-sample-v1/validation.jsonl \
   --output-dir runs/tokenizer-v1 --vocab-size 16384 \
   --min-frequency 8 --min-documents 2 --max-token-bytes 24
-python scripts/prepare_pretrain.py --raw-dir data/raw-pilot \
+python scripts/corpus/prepare_pretrain.py --raw-dir data/raw-pilot \
   --tokenizer runs/tokenizer-v1 --train-tokens 30000000 \
   --output-dir runs/pretrain-v1-30m
 ```
 
-用 `tokenizer_audit.json` 检查词表和训练验证重叠。[分语言审计命令](training.md#数据)见训练指南。用以下哈希核对产物。
+用 `tokenizer_audit.json` 检查词表和训练验证重叠。[分语言审计命令](../guides/training.md#数据)见训练指南。用以下哈希核对产物。
 
 ```bash
 sha256sum -c <<'SHA'
@@ -128,27 +128,4 @@ run_arm packed_sliding_flex
 
 统一复评使用同一验证集、BF16 和 SDPA，关闭 KV 缓存，按有效移位标签数加权。
 
-## 正式预训练计划
-
-全量分片合计 **102.29 GB**（中文 45.40、英文 47.05、日/韩/西/法/德/俄/阿语 9.84 GB）。[分片缓存脚本](../scripts/cache_pretrain_shards.py)保留文档 ID、正文指纹和逐篇 token。[主语料索引脚本](../scripts/index_pretrain_shards.py)跨分片精确去重，并保护固定验证样本。[正式语料制备脚本](../scripts/prepare_indexed_pretrain.py)从索引选取首轮中英文混合语料，排查训练正文与抽样验证集的近重复，再写入连续 token 流。训练入口直接读取该流。
-
-| 阶段 | 每卡 microbatch | 累积步数 | 每次完整更新 |
-| --- | ---: | ---: | ---: |
-| 小 batch 起步 | 8 | 4 | 131,072 token |
-| 持续预训练 | 16 | 16 | 1,048,576 token |
-
-首次正式训练使用随机初始化、2K 和 20 epoch，运行 [双卡训练脚本](../scripts/pretrain_20ep.sh)。启动时评估一次，此后每 500 个优化器 step 同时评估和保存，保留最近 4 个 checkpoint。小 batch 检查可另外用 `--max_steps` 限定预算。按 2K 双卡短测的稳态吞吐，每十亿训练 token 约需 39 分钟，评估和保存另计。
-
-同配置续跑用 `--resume_from_checkpoint`。`--init_from` 仅迁移权重。跨 batch 保留 AdamW 状态、数据游标和学习率进度仍需验证。[SwanLab 接入](training.md#多卡训练)
-
-文档级 token 缓存统一放在 `prepared/token-shards-v1/<来源>/`。[补充分片清单](pretraining-supplements.tsv)记录代码、数学、中文维基新闻及 BAAI 的公开中文金融和法律分片。MDN 补技术说明和教学代码，Stack-Edu 补 SQL 和 TypeScript。代码按原仓库许可筛选，训练时按去重后的 token 数设置各来源权重。
-
-[下载脚本](../scripts/download_pretrain_sources.py)接受主语料和补充清单。[补充缓存脚本](../scripts/cache_pretrain_supplements.py)处理 Parquet 和中文行业 JSONL。MDN 与 Stack-Edu 分别使用 [MDN 下载](../scripts/download_mdn.sh)、[MDN 教学代码](../scripts/prepare_mdn_code.py)和 [Stack-Edu 抽样](../scripts/prepare_stack_edu.py)。
-
-[MiniMind-3](https://huggingface.co/datasets/jingyaogong/minimind_dataset)公开了轻量及完整版预训练混合集，可参考其短文本抽样和复现流程。拾言继续用可追溯的中英文正文和独立留出集。
-
-## 长上下文
-
-**2K、4K、8K 共用同一份 token 缓存。** 旧 2K 缓存一次性从原始 JSONL 迁移。实测训练缓存 271 → 120 MB，换长度约 0.06 秒，新旧 2K 样本逐项一致。
-
-2K 已验证首尾间的信息路径和 KV 缓存边界。检索准确率仍待验证。混合布局与 `--attention_layout global` 应共用初始化、数据顺序和 token 预算，按证据距离比较检索及跨轮更正。4K、8K 需更新模型位置上限和序列长度，复测质量、吞吐与显存。超过 8,192 token 需 `flash_attention_2`。[布局设计](decoder-only-baseline.md) · [评测方法](https://arxiv.org/abs/2404.06654)
+[扩量语料与正式预训练计划](../guides/pretraining-corpus.md)

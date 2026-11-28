@@ -90,3 +90,26 @@ class PretrainPackingTest(unittest.TestCase):
             for key, value in expected.items():
                 self.assertEqual(batch[key].dtype, value.dtype)
                 self.assertEqual(batch[key].tolist(), value.tolist())
+
+    def test_packs_across_binary_files_like_a_single_stream(self):
+        tokenizer_dir = self.path.parent / "tokenizer"
+        self.tokenizer.save_pretrained(tokenizer_dir)
+        tokenizer = PreTrainedTokenizerFast.from_pretrained(tokenizer_dir)
+        checksum = sha256((tokenizer_dir / "tokenizer.json").read_bytes()).hexdigest()
+        root = self.path.parent / "segmented"
+        for name, ids in (("old", [1, 3, 2]), ("new", [1, 4, 5, 6, 2])):
+            part = root / name
+            part.mkdir(parents=True)
+            np.array(ids, dtype="<u2").tofile(part / "tokens.bin")
+            np.array([0], dtype="<u8").tofile(part / "starts.bin")
+            (part / "manifest.json").write_text(json.dumps({
+                "positions": len(ids), "documents": 1, "tokenizer_sha256": checksum,
+            }))
+        (root / "manifest.json").write_text(json.dumps({
+            "segments": ["old", "new"], "positions": 8, "documents": 2, "tokenizer_sha256": checksum,
+        }))
+        self.write_documents(["a", "b c d"])
+        for length in (2, 3, 4, 8, 16):
+            packed = build_dataset(str(root), "pretrain", tokenizer, length)
+            baseline = build_dataset(str(self.path), "pretrain", tokenizer, length)
+            self.assertEqual(list(packed), list(baseline))

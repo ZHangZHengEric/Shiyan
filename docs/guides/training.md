@@ -2,7 +2,7 @@
 
 使用 Hugging Face Transformers 的原生 Qwen3 Decoder-only 实现，从随机权重训练拾言。基线配置包含 GQA、RoPE、SwiGLU、共享嵌入、9 层滑窗注意力和 3 层全局注意力。原生实现额外带有 Q/K RMSNorm，16,384 词配置共 44,578,816 个参数。
 
-双卡预训练的固定数据、完整命令和实测结果见[预训练计划与复现指南](pretraining-plan.md)。
+双卡预训练的固定数据、完整命令和实测结果见[预训练计划与复现指南](../experiments/pretraining-30m.md)。
 
 ## 安装
 
@@ -20,13 +20,13 @@ python -m pip install -e '.[train]'
 {"text":"老周订了两台显示器。后来改成一台。"}
 ```
 
-首次预训练试处理用 `scripts/prepare_pretrain.py`。原始数据按数据集和语言分目录。将固定版本的分片放在 `fineweb2-hq/zh/` 和 `fineweb-edu/en/`，使用 `fineweb2-hq-cmn-00000.parquet` 和 `fineweb-edu-en-00000.parquet` 这样的文件名。训练机的原始数据目录是 `/gfs/zhangzheng/shiyan/raw/`，其中 `wikipedia/zh/` 和 `wikipedia/en/` 保存文体扩展语料。以下以 `data/raw` 为例。
+首次预训练试处理用 `scripts/corpus/prepare_pretrain.py`。原始数据按数据集和语言分目录。将固定版本的分片放在 `fineweb2-hq/zh/` 和 `fineweb-edu/en/`，使用 `fineweb2-hq-cmn-00000.parquet` 和 `fineweb-edu-en-00000.parquet` 这样的文件名。训练机的原始数据目录是 `/gfs/zhangzheng/shiyan/raw/`，其中 `wikipedia/zh/` 和 `wikipedia/en/` 保存文体扩展语料。以下以 `data/raw` 为例。
 
 ```bash
-python scripts/prepare_pretrain.py --raw-dir data/raw --output-dir runs/tokenizer-sample
+python scripts/corpus/prepare_pretrain.py --raw-dir data/raw --output-dir runs/tokenizer-sample
 scripts/train_tokenizer.sh --input runs/tokenizer-sample/train.jsonl \
   --eval-input runs/tokenizer-sample/validation.jsonl --output-dir runs/tokenizer
-python scripts/prepare_pretrain.py --raw-dir data/raw --output-dir runs/pretrain-data \
+python scripts/corpus/prepare_pretrain.py --raw-dir data/raw --output-dir runs/pretrain-data \
   --tokenizer runs/tokenizer --train-tokens 30000000
 ```
 

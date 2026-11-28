@@ -1,10 +1,14 @@
 [build-system]
-requires = ["setuptools>=68"]
+requires = ["setuptools>=77.0.3"]
 build-backend = "setuptools.build_meta"
 
 [project]
 name = "shiyan"
 version = "0.1.0"
+description = "Small language model research and reproducible training for Chinese structured extraction"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
 requires-python = ">=3.10"
 dependencies = [
     "torch>=2.6",
@@ -17,12 +21,15 @@ dependencies = [
 [project.optional-dependencies]
 train = ["deepspeed>=0.18,<0.20", "swanlab==0.10.6"]
 
+[project.urls]
+Repository = "https://github.com/ZHangZHengEric/Shiyan"
+
 [project.scripts]
 shiyan-tokenizer = "shiyan.tokenizer:main"
 shiyan-train = "shiyan.train:main"
 
 [tool.setuptools.packages.find]
-include = ["shiyan*"]
+include = ["shiyan", "shiyan.*"]
 
 [tool.setuptools.package-data]
-shiyan = ["chat_template.jinja"]
+shiyan = ["chat_template.jinja", "agent_chat_template.jinja"]

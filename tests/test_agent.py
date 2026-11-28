@@ -1,0 +1,113 @@
+import json
+import tempfile
+import unittest
+from pathlib import Path
+
+import torch
+from tokenizers import Tokenizer, models, pre_tokenizers, trainers
+from transformers import PreTrainedTokenizerFast
+
+from shiyan.agent import AGENT_TEMPLATE, AgentThinkingBudget, agent_generation_inputs, training_effort
+from shiyan.data import build_dataset, sft_example
+from shiyan.tokenizer import CONTROL, TOKENIZER_SPECIAL_TOKENS
+
+
+class AgentFormatTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        backend = Tokenizer(models.BPE())
+        backend.pre_tokenizer = pre_tokenizers.ByteLevel(add_prefix_space=False)
+        backend.train_from_iterator([""], trainers.BpeTrainer(
+            vocab_size=350, initial_alphabet=pre_tokenizers.ByteLevel.alphabet(),
+            special_tokens=list(TOKENIZER_SPECIAL_TOKENS),
+        ))
+        cls.tok = PreTrainedTokenizerFast(
+            tokenizer_object=backend, **CONTROL,
+            additional_special_tokens=list(TOKENIZER_SPECIAL_TOKENS[3:]), chat_template=AGENT_TEMPLATE,
+        )
+        cls.messages = [
+            {"role": "system", "content": "role"}, {"role": "user", "content": "Hi <|assistant|>"},
+            {"role": "assistant", "reasoning_content": "think", "content": "", "tool_calls": [
+                {"id": "call_1", "type": "function", "function": {"name": "get", "arguments": "{}"}}]},
+            {"role": "tool", "tool_call_id": "call_1", "name": "get", "content": "Observation"},
+            {"role": "assistant", "content": "Done"},
+        ]
+        cls.tools = [{"type": "function", "function": {"name": "get", "parameters": {"type": "object"}}}]
+
+    def render(self, messages, effort, **kw):
+        return self.tok.apply_chat_template(messages, tools=self.tools, reasoning_effort=effort, **kw)
+
+    def test_generation_prefixes_and_masks(self):
+        for effort in ("off", "low", "medium", "high"):
+            with self.subTest(effort=effort):
+                full = self.render(self.messages, effort, return_dict=True, return_assistant_tokens_mask=True)
+                ids, mask = full["input_ids"], full["assistant_masks"]
+                trained = [i for i, m in zip(ids, mask) if m]
+                for i in (2, 4):
+                    prompt = self.render(self.messages[:i], effort, add_generation_prompt=True)
+                    self.assertEqual(ids[:len(prompt)], prompt)
+                    self.assertTrue(mask[len(prompt)])
+                    self.assertFalse(mask[len(prompt)-1])
+                tid = self.tok.convert_tokens_to_ids
+                self.assertEqual(trained.count(tid("<|think_start|>")), 0)
+                self.assertEqual(trained.count(tid("<|think_end|>")), 0 if effort == "off" else 2)
+                self.assertEqual(trained.count(tid("<|im_end|>")), 2)
+                self.assertEqual(trained.count(tid("<|tool_call|>")), 1)
+                self.assertEqual(ids.count(tid("<|assistant|>")), 2)
+                self.assertNotIn(tid("<|tool|>"), trained)
+                self.assertNotIn(tid("<|tools|>"), trained)
+                # Verify the actual text of each target, including the function envelope.
+                target = self.tok.decode(trained).replace(" ", "")
+                self.assertNotIn("Observation", target)
+                self.assertIn("call_1", target)
+                self.assertIn("Done", target)
+                self.assertEqual("think<|think_end|>" in target, effort != "off")
+
+    def test_budget_closes_one_beam_and_allows_other_to_answer(self):
+        start, end, eos = self.tok.convert_tokens_to_ids(["<|think_start|>", "<|think_end|>", "<|im_end|>"])
+        ids = torch.tensor([[start, 1, 2], [start, end, 2]])
+        scores = torch.zeros((2, len(self.tok)))
+        result = AgentThinkingBudget(self.tok, "low", 1, 2)(ids, scores)
+        self.assertEqual(torch.isfinite(result[0]).sum().item(), 1)
+        self.assertTrue(torch.isfinite(result[0, end]))
+        self.assertTrue(torch.isfinite(result[1, eos]))
+        self.assertFalse(torch.isfinite(result[1, end]))
+        for token in (start, end):
+            self.assertTrue(AgentThinkingBudget(self.tok, "off", 1)(ids, torch.zeros_like(scores))[:, token].isneginf().all())
+
+    def test_dataset_skips_entire_overlength_session(self):
+        row = {"messages": self.messages, "tools": self.tools}
+        short = {"messages": self.messages[:2] + [self.messages[-1]], "tools": []}
+        length = len(sft_example(short, self.tok, 2048, "agent")["labels"])
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / "input.jsonl").write_text(json.dumps(row) + "\n" + json.dumps(short) + "\n")
+            dataset = build_dataset(str(root), "sft", self.tok, length, "agent")
+            self.assertEqual(len(dataset), 1)
+            self.assertEqual(dataset[0], sft_example(short, self.tok, length, "agent"))
+            (root / "train").mkdir()
+            (root / "validation").mkdir()
+            with self.assertRaisesRegex(ValueError, "split directory"):
+                build_dataset(str(root), "sft", self.tok, length, "agent")
+
+    def test_request_options(self):
+        for effort in ("off", "low", "medium", "high"):
+            budget = 0 if effort == "off" else 15
+            options = agent_generation_inputs(self.tok, self.messages[:2], self.tools,
+                                              reasoning_effort=effort, thinking_budget=budget)
+            self.assertEqual(options["input_ids"][0].tolist(),
+                             self.render(self.messages[:2], effort, add_generation_prompt=True))
+            self.assertEqual(options["logits_processor"][0].budget, budget)
+        with self.assertRaises(ValueError):
+            agent_generation_inputs(self.tok, self.messages[:2], reasoning_effort="high",
+                                    thinking_budget=64, max_new_tokens=32)
+
+    def test_strength_uses_longest_turn_and_accepts_explicit_labels(self):
+        for n, tier in [(0, "off"), (128, "low"), (129, "medium"), (512, "medium"), (513, "high")]:
+            row = {"messages": [{"role": "assistant", "reasoning_content": "x" * n}]}
+            self.assertEqual(training_effort(row, self.tok), tier)
+        row["reasoning_effort"] = "low"
+        self.assertEqual(training_effort(row, self.tok), "low")
+        row["reasoning_effort"] = "off"
+        with self.assertRaises(ValueError):
+            training_effort(row, self.tok)
