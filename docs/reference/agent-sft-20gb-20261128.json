@@ -1,0 +1,153 @@
+{
+  "raw_path": "/gfs/zhangzheng/shiyan/sft-raw-20gb-20261128",
+  "ready_path": "/gfs/zhangzheng/shiyan/sft-ready-20gb-20261128",
+  "raw_language": {
+    "zh": {
+      "bytes": 7000018991,
+      "rows": 1054240
+    },
+    "en": {
+      "bytes": 13000019380,
+      "rows": 485764
+    }
+  },
+  "raw_sources": {
+    "dengxiaodi/deepseek-v4.1-flash-distill-zh-2k": {
+      "zh_rows": 1964,
+      "zh_bytes": 21864560
+    },
+    "openbmb/UltraData-SFT-2605": {
+      "zh_rows": 992953,
+      "zh_bytes": 4039784443,
+      "en_rows": 274183,
+      "en_bytes": 3913805183
+    },
+    "openbmb/UltraData-SFT-Agent-2609": {
+      "en_rows": 84184,
+      "en_bytes": 4430096238,
+      "zh_rows": 3795,
+      "zh_bytes": 408794465
+    },
+    "stepfun-ai/Step-3.5-Flash-SFT": {
+      "en_rows": 99912,
+      "en_bytes": 4033913446,
+      "zh_rows": 25157,
+      "zh_bytes": 363665442
+    },
+    "nvidia/Nemotron-SFT-Agentic-v2": {
+      "en_rows": 27485,
+      "en_bytes": 622204513
+    },
+    "nvidia/Nemotron-SFT-Multilingual-v1": {
+      "zh_rows": 30371,
+      "zh_bytes": 2165910081
+    }
+  },
+  "raw_shards": 79,
+  "raw_features": {
+    "zh": {
+      "no_tool_evidence": 1047832,
+      "visible_reasoning_field_or_tag": 541638,
+      "rows": 1054240,
+      "tool_activity": 6408,
+      "multiple_assistant_turns": 7237,
+      "multiple_user_turns": 1420
+    },
+    "en": {
+      "no_tool_evidence": 355988,
+      "visible_reasoning_field_or_tag": 330920,
+      "rows": 485764,
+      "tool_activity": 122283,
+      "multiple_assistant_turns": 134022,
+      "multiple_user_turns": 76188,
+      "declared_tools_only": 7493
+    }
+  },
+  "ready_total": {
+    "terminal_finish_without_result": 18473,
+    "rows": 1488881,
+    "bytes": 16427109472,
+    "calls": 668851,
+    "chat": 1399005,
+    "multi_user": 55699,
+    "multi_call_round": 72686,
+    "masked_assistant_turns": 139388,
+    "tool": 83872,
+    "declared_only": 6004
+  },
+  "ready_language": {
+    "zh": {
+      "terminal_finish_without_result": 0,
+      "rows": 1051502,
+      "bytes": 6775302465,
+      "calls": 66095,
+      "chat": 1047532,
+      "multi_user": 1356,
+      "multi_call_round": 3298,
+      "masked_assistant_turns": 32244,
+      "tool": 3931,
+      "declared_only": 39
+    },
+    "en": {
+      "terminal_finish_without_result": 18473,
+      "rows": 437379,
+      "bytes": 9651807007,
+      "calls": 602756,
+      "chat": 351473,
+      "multi_user": 54343,
+      "multi_call_round": 69388,
+      "masked_assistant_turns": 107144,
+      "tool": 79941,
+      "declared_only": 5965
+    }
+  },
+  "splits": {
+    "train": 1473987,
+    "validation": 14894
+  },
+  "rejected": {
+    "unexpected_assistant": 17323,
+    "missing_final_answer": 9172,
+    "unmatched_or_empty_result": 8252,
+    "arguments_outside_schema": 6886,
+    "missing_parameter_schema": 3951,
+    "visible_analysis_marker": 1654,
+    "ambiguous_think_boundary": 1407,
+    "expected_object_parameter_schema": 1036,
+    "invalid_user": 692,
+    "identity_claim_system": 325,
+    "identity_claim_assistant": 235,
+    "invalid_parameter_schema": 99,
+    "undeclared_tool": 27,
+    "identity_question": 25,
+    "duplicate_tool_name": 23,
+    "unparsed_tool_protocol": 9,
+    "no_supervised_assistant": 7
+  },
+  "sha256": {
+    "sft-raw-20gb-20261128/manifest.json": "fea4b20d3190412022166179cc84c7fb715fa21c8f351c040b07512cfbbe0ba6",
+    "sft-raw-20gb-20261128/features.json": "84fd392d33dbcd122fe19826e2a7c91e18de447008d2fbe635892c79c940258d",
+    "sft-ready-20gb-20261128/report.json": "f006cc3f635595051d7d669f929590616eafd63b20069c37b0008ae0ed850bab",
+    "sft-ready-20gb-20261128/audit/receipt.json": "1f56ee616b13ea401c67164e79a54fa17710b8f4428ff935586aa2c3f86c4086"
+  },
+  "tokenizer_preview_check": {
+    "context_length": 262144,
+    "reviewed": 243,
+    "fits_context": 243,
+    "off": 55,
+    "low": 84,
+    "medium": 71,
+    "high": 33,
+    "sha256": "f9df8c82c29db4aa448465f6d361a80c4ebcf4c9b3992c502d3fc58676887385"
+  },
+  "historical_effort": {
+    "explicit_labels_in_selected_raw": 0,
+    "native_or_legacy_labels_take_precedence": true,
+    "unlabelled_trace_token_thresholds": {
+      "low_max": 128,
+      "medium_max": 512
+    },
+    "training_protocol_commit": "cb2f80f"
+  },
+  "stepfun_license": "Apache-2.0 and CC-BY-NC-2.0; see https://huggingface.co/datasets/stepfun-ai/Step-3.5-Flash-SFT"
+}
