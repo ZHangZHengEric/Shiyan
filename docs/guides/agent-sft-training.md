@@ -1,5 +1,7 @@
 # 拾言 Agent SFT 训练与验收
 
+当前语料入口见 [v2.3 中文 Agent 与纯问答扩充](agent-sft-v23.md)。本页记录 v2.1 的验收快照和沿用的训练协议。
+
 训练机 `rcrai-4090` 的 `/gfs/zhangzheng/shiyan/agent-sft-v2.1/` 保存训练集、验证集、隔离记录和验收预览。消息和工具定义占 **24,204,363,977 字节（24.20 GB）**，训练 1,234,438 场，验证 12,451 场。每行是一场完整会话。[分片与哈希](../reference/agent-sft-v2-report.json) · [固定来源与许可](agent-sft.md)
 
 | 会话 | 数量 | 含义 |

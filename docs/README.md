@@ -5,7 +5,7 @@
 | 目录 | 内容 |
 | --- | --- |
 | [tutorials/](tutorials/) | [用 Python 算出基线的 44,578,816 个参数](tutorials/parameter-budget.md)，并解释滑窗对参数量和缓存的不同影响 |
-| [guides/](guides/) | [安装、分词器与训练](guides/training.md) · [扩量语料与正式预训练](guides/pretraining-corpus.md) · [部署服务与推理测速](guides/inference.md) |
+| [guides/](guides/) | [安装、分词器与训练](guides/training.md) · [Agent 与纯问答语料](guides/agent-sft-v23.md) · [扩量语料与正式预训练](guides/pretraining-corpus.md) · [部署服务与推理测速](guides/inference.md) |
 | [reference/](reference/) | [基线设计](reference/decoder-only-baseline.md)，包括会话协议、输入输出示例、注意力布局和质量评测定义 |
 | [experiments/](experiments/) | [30M token 双卡预训练对照](experiments/pretraining-30m.md) · [同一 checkpoint 的服务器与桌面推理对照](experiments/inference-2500.md) · [RTX 5090 上的 BF16 与 FP8 延迟和生成速度](experiments/inference-bf16-fp8-26500.md) |
 

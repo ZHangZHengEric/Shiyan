@@ -2,7 +2,7 @@
 
 训练机 `rcrai-4090` 上，本次语料位于 `/gfs/zhangzheng/shiyan/agent-sft-v1/`。原始分片在 `raw/`，清洗后的逐会话 JSONL 在 `pool/`。每个输出分片沿用发布仓库和源文件目录，`pool/report.json` 记录逐文件的条数、字节、哈希、语言、推理模式、工具调用和过滤原因。
 
-面向通用 Agent 的当前训练输入为 [v2.1 训练池、推理控制与验收](agent-sft-training.md)。以下记录 v1 来源池。
+当前语料为 [v2.3 中英文 Agent 与无工具问答](agent-sft-v23.md)，训练使用[推理控制和助手目标掩码](agent-sft-training.md)。以下记录 v1 来源池。
 
 ## 本批验收结果
 

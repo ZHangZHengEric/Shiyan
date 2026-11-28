@@ -1,0 +1,38 @@
+[
+  {
+    "source": "MSAgent",
+    "url": "https://modelscope.cn/datasets/iic/MSAgent-Bench",
+    "revision": "6e088df9808d31b1c6701c60aef23f9e3fcdeef2",
+    "license": "Apache-2.0",
+    "split": "train",
+    "sha256": {
+      "train.jsonl": "36fc3f76418cb41dc72c5c4a0ffed286f7859f1f79aa65b609b961849fd21911"
+    }
+  },
+  {
+    "source": "CrossWOZ",
+    "url": "https://github.com/thu-coai/CrossWOZ",
+    "revision": "df82c9fdff91b9b130f2d6b89110d3870ba6260e",
+    "license": "Apache-2.0",
+    "split": "train",
+    "sha256": {
+      "CrossWOZ/train.json.zip": "b81f6a0845011bb4593d21dd58e2d76af4dd5d52e300ecc68cb8dee17ccc3cf8",
+      "CrossWOZ/database/hotel_db.json": "5746b3846f285c82dd7640b50d3ac21f2ae929f52fdca2b603e452585a4a694e",
+      "CrossWOZ/database/restaurant_db.json": "df3827ac9bd0536d4c7c92aa41c7071b240a8c85d8a24fbd6b8b25753382d296",
+      "CrossWOZ/database/attraction_db.json": "89b0db1a11ce63233e822ead70c30522d5b7715542307b9235d8c4d69d18929d"
+    }
+  },
+  {
+    "source": "TableQA",
+    "url": "https://github.com/ZhuiyiTechnology/TableQA",
+    "revision": "46aff3e65ff5db1f90a4094a3c4c411f673b3a5c",
+    "license": "GPL-3.0",
+    "split": "train",
+    "sha256": {
+      "TableQA/train.db": "57a2d7c2c1d5cf8703d45fbceb2f70df2a5d5ace28b3fbf0baccef404b8ad911",
+      "TableQA/train.json": "5a8d54381174b28d386ff1ae46e6909ecc04cadd1327b33706d9088580a879fd",
+      "TableQA/train.tables.json": "251b8240f8cf1ef5341a44023fabd33c289b4e33ce09690650508f730924de67",
+      "TableQA/LICENSE": "3972dc9744f6499f0f9b2dbf76696f2ae7ad8af9b23dde66d6af86c9dfb36986"
+    }
+  }
+]

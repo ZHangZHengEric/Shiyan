@@ -1,0 +1,27 @@
+{
+  "source": {
+    "repository": "Deepexi/function-calling-small",
+    "revision": "8fba7ee941523e7da69f4ff882b52e5566d24288",
+    "path": "function-calling-small_aliyun_openapi_V2.csv",
+    "sha256": "36f45fc4abd8cf29637eec7d1fc0f4083913d207f76a62633d6a526ce1d411ac",
+    "license": "CC-BY-4.0"
+  },
+  "counts": {
+    "train": 1235,
+    "validation": 16
+  },
+  "rejected": {
+    "outside_readonly_selection": 12620,
+    "same_request_and_call": 3793,
+    "arguments_not_in_question": 5836,
+    "ambiguous_function_name": 32,
+    "JSONDecodeError": 416,
+    "no_chinese_or_parameters": 592,
+    "invalid_declared_choice": 64,
+    "KeyError": 4
+  },
+  "files": {
+    "train": "4bb55933fc4333b67820d60f8971a22b9ce4805a13b4062c492c81a0205955f3",
+    "validation": "8f782b42ec4077e44efb5fcb35b6e21054b448799217fc5eac61ee5257a361a8"
+  }
+}

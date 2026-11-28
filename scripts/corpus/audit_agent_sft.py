@@ -46,6 +46,11 @@ def verify(job):
             if calls:
                 counts[meta["language"] + "_tool"] += 1
                 counts[meta["thinking_origin"] + "_tool"] += 1
+            elif row["tools"]:
+                counts["tools_declared_without_call"] += 1
+            else:
+                counts["tool_free"] += 1
+                counts[meta["language"] + "_tool_free"] += 1
             if index in selected:
                 samples.append(dict(source=shard["output"], split=split, **row))
     receipt = shard["files"][split]
