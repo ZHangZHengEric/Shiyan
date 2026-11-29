@@ -10,7 +10,6 @@ from pathlib import Path
 from tempfile import TemporaryDirectory
 
 import orjson
-import pyarrow.parquet as pq
 
 JSON_TYPES = {str: "string", dict: "object", list: "array", type(None): "null",
               bool: "boolean", int: "integer", float: "number"}
@@ -48,6 +47,8 @@ def primary_language(row, entry):
 
 def read_rows(path):
     if path.suffix == ".parquet":
+        import pyarrow.parquet as pq
+
         with pq.ParquetFile(path) as reader:
             columns = (["messages"] if "messages" in reader.schema_arrow.names else
                        ["inputs", "targets", "language", "language_code", "annotation_type"])
@@ -101,7 +102,22 @@ def valid_arguments(args, schema):
     return True
 
 
-def conversation(row):
+def assistant_trainable(message):
+    enabled = True
+    for key in ("trainable", "weight", "loss", "loss_mask"):
+        if key not in message:
+            continue
+        value = message[key]
+        if isinstance(value, str):
+            value = value.strip().lower()
+        if value in (0, "0", "false"):
+            enabled = False
+        elif value not in (1, "1", "true"):
+            raise ValueError("invalid_assistant_loss_flag")
+    return enabled
+
+
+def conversation(row, *, terminal_tools=()):
     if row.get("filter_reason"):
         raise ValueError("upstream_filter")
     if "annotation_type" in row:
@@ -133,23 +149,30 @@ def conversation(row):
         if not isinstance(content, str):
             raise ValueError("nontext_message")
         out = {"role": role, "content": content}
-        if role != "tool" and pending:
+        if role not in {"tool", "system"} and pending:
             raise ValueError("missing_tool_result")
         if role == "system":
-            if previous is not None:
-                raise ValueError("late_system")
-            if not content.strip():
-                continue
+            if content.strip():
+                result.append(out)
+            continue
         elif role == "user":
             if previous not in {None, "system", "assistant"} or not content.strip():
                 raise ValueError("invalid_user")
         elif role == "assistant":
+            if not assistant_trainable(msg):
+                out["trainable"] = False
             if previous not in {"user", "tool"}:
                 raise ValueError("unexpected_assistant")
             if msg.get("function_call"):
                 raise ValueError("legacy_function_call")
+            if "reasoning_effort" in msg:
+                out["reasoning_effort"] = msg["reasoning_effort"]
+                if out["reasoning_effort"] not in {"off", "low", "medium", "high"}:
+                    raise ValueError("unknown_assistant_effort")
             reasoning = msg.get("reasoning_content") or ""
             if reasoning.strip():
+                if out.get("reasoning_effort") == "off":
+                    raise ValueError("off_assistant_has_reasoning")
                 out["reasoning_content"] = reasoning
                 thinking = True
             if "<think>" in content or "</think>" in content:
@@ -194,8 +217,14 @@ def conversation(row):
             raise ValueError("unknown_role")
         previous = role
         result.append(out)
-    if previous != "assistant" or pending or not result[-1]["content"].strip():
+    final_calls = result[-1].get("tool_calls", []) if result else []
+    terminal = (len(final_calls) == 1 and len(pending) == 1
+                and final_calls[0]["function"]["name"] in terminal_tools)
+    if (not result or result[-1]["role"] != "assistant"
+            or (not terminal and (pending or not result[-1]["content"].strip()))):
         raise ValueError("missing_final_answer")
+    if not any(m["role"] == "assistant" and m.get("trainable", True) for m in result):
+        raise ValueError("no_supervised_assistant")
     meta = row.get("metadata") or {}
     if "ground_truth" in meta and "final_answer_entity" in meta:
         # Search trajectories may end with a fluent but incorrect entity.

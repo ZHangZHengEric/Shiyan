@@ -1,36 +1,35 @@
-"""Causal language model with sliding-window attention, global block attention and sparse readout."""
+"""Six identical causal layers with query-dependent coarse-to-fine attention."""
 
 from dataclasses import dataclass
+from math import isfinite
 
 import torch
 from torch import Tensor, nn
 import torch.nn.functional as F
 
-from .readout import BLOCK, EvidenceAttention, EvidenceCache
+from .layers import SwiGLU, rope_angles, rotate
+from .routing import (BLOCK, WINDOW, LayerMemory, extend_memory, hierarchical_attention,
+                      soft_attention)
 
 
 @dataclass(frozen=True)
 class Shiyan2Config:
     vocab_size: int = 16384
     width: int = 512
-    local_ffn: int = 1152
-    global_ffn: int = 1760
-    context_length: int = 2048
+    intermediate: int = 3536
+    context_length: int = 262144
+    router_loss_weight: float = 0.01
 
     def __post_init__(self):
-        if min(self.vocab_size, self.width, self.local_ffn, self.global_ffn, self.context_length) <= 0:
-            raise ValueError("Model dimensions must be positive")
-        if self.width % 16:
-            raise ValueError("Eight query heads with RoPE require width divisible by 16")
+        if min(self.vocab_size, self.width, self.intermediate, self.context_length) <= 0 or self.width % 16:
+            raise ValueError("Expected positive dimensions and width divisible by 16")
+        if not isfinite(self.router_loss_weight) or self.router_loss_weight < 0:
+            raise ValueError("Expected finite nonnegative read cost weight")
 
 
 @dataclass
 class Shiyan2Cache:
-    encoder: tuple[tuple[Tensor, Tensor], ...]
-    blocks: tuple[tuple[Tensor, Tensor], ...]
-    context: Tensor
-    decoder: tuple[tuple[Tensor, Tensor], ...]
-    evidence: EvidenceCache
+    layers: tuple[LayerMemory, ...]
 
 
 @dataclass
@@ -38,94 +37,39 @@ class Shiyan2Output:
     logits: Tensor
     loss: Tensor | None
     cache: Shiyan2Cache | None
+    lm_loss: Tensor | None
+    router_loss: Tensor | None
+    opened_blocks: tuple[Tensor, ...] | None = None  # [batch id, absolute query position, old block id]
 
 
-class SwiGLU(nn.Module):
-    def __init__(self, width, intermediate):
+class HierarchicalLayer(nn.Module):
+    def __init__(self, cfg):
         super().__init__()
-        self.up_gate = nn.Linear(width, 2 * intermediate, bias=False)
-        self.down = nn.Linear(intermediate, width, bias=False)
-
-    def forward(self, x):
-        value, gate = self.up_gate(x).chunk(2, dim=-1)
-        return self.down(value * F.silu(gate))
-
-
-LOCAL_WINDOW = 64
-
-
-def rope_angles(positions, dim):
-    frequency = 10000.0 ** (-torch.arange(0, dim, 2, device=positions.device, dtype=torch.float32) / dim)
-    phase = (positions.float()[:, None] * frequency).repeat(1, 2)
-    return phase.cos(), phase.sin()
-
-
-def rotate(x, cos, sin):
-    left, right = x.chunk(2, dim=-1)
-    return x * cos.to(x.dtype) + torch.cat((-right, left), dim=-1) * sin.to(x.dtype)
-
-
-def window_attention(q, k, v):
-    """Tiled causal SDPA. Each query sees itself and up to 63 previous tokens."""
-    length = q.size(2)
-    history = k.size(2) - length
-    outputs = []
-    for start in range(0, length, LOCAL_WINDOW):
-        stop = min(start + LOCAL_WINDOW, length)
-        left = max(0, history + start + 1 - LOCAL_WINDOW)
-        right = history + stop
-        q_pos = torch.arange(history + start, right, device=q.device)
-        k_pos = torch.arange(left, right, device=q.device)
-        distance = q_pos[:, None] - k_pos
-        allowed = (distance >= 0) & (distance < LOCAL_WINDOW)
-        outputs.append(F.scaled_dot_product_attention(
-            q[:, :, start:stop], k[:, :, left:right], v[:, :, left:right], attn_mask=allowed
-        ))
-    return torch.cat(outputs, dim=2) if len(outputs) > 1 else outputs[0]
-
-
-class AttentionLayer(nn.Module):
-    """Pre-norm GQA and SwiGLU, used on token positions or completed blocks."""
-    def __init__(self, cfg, *, kv_heads, intermediate):
-        super().__init__()
+        self.cfg = cfg
         self.dim = cfg.width // 8
-        self.kv_heads = kv_heads
+        self.gate_bias = nn.Parameter(torch.full((2,), -1.0))  # coarse, fine
         self.norm = nn.RMSNorm(cfg.width, eps=1e-6)
-        self.qkv = nn.Linear(cfg.width, (8 + 2 * kv_heads) * self.dim, bias=False)
+        self.qkv = nn.Linear(cfg.width, cfg.width + 2 * self.dim, bias=False)
         self.q_norm = nn.RMSNorm(self.dim, eps=1e-6)
         self.k_norm = nn.RMSNorm(self.dim, eps=1e-6)
         self.out = nn.Linear(cfg.width, cfg.width, bias=False)
         self.ffn_norm = nn.RMSNorm(cfg.width, eps=1e-6)
-        self.ffn = SwiGLU(cfg.width, intermediate)
+        self.ffn = SwiGLU(cfg.width, cfg.intermediate)
 
-    def forward(self, x, past, angles, block_mask=None):
-        b, n, width = x.shape
-        projected = self.qkv(self.norm(x)).reshape(b, n, -1, self.dim).transpose(1, 2)
-        q, k, v = projected.split((8, self.kv_heads, self.kv_heads), dim=1)
-        q = rotate(self.q_norm(q), *angles)
-        k = rotate(self.k_norm(k), *angles)
-        if past is not None:
-            k = torch.cat((past[0], k), dim=2)
-            v = torch.cat((past[1], v), dim=2)
-        group = 8 // self.kv_heads
-        keys = k.repeat_interleave(group, dim=1)
-        values = v.repeat_interleave(group, dim=1)
-        if block_mask is None:
-            mixed = window_attention(q, keys, values)
+    def forward(self, hidden, positions, angles, past, full, trace, temperature, cost_mask, counts, generator):
+        q, k, v = self.qkv(self.norm(hidden)).split([hidden.size(-1), self.dim, self.dim], -1)
+        q = self.q_norm(q.unflatten(-1, (8, self.dim)))
+        k = self.k_norm(k)
+        memory = extend_memory(past, k, rotate(k, *angles), v)
+        # Content keys route independently of RoPE phase; exact token attention uses RoPE.
+        token_q = rotate(q, *(a[:, None, :] for a in angles))
+        if temperature is not None:
+            mixed, auxiliary = soft_attention(q, token_q, memory, positions, self.gate_bias, temperature, cost_mask)
         else:
-            mixed = F.scaled_dot_product_attention(q, keys, values, attn_mask=block_mask)
-        x = x + self.out(mixed.transpose(1, 2).reshape(b, n, width))
-        return x + self.ffn(self.ffn_norm(x)), (k, v)
-
-
-def local_stack(layers, x, past, angles, use_cache):
-    buffers = []
-    for i, layer in enumerate(layers):
-        x, kv = layer(x, None if past is None else past[i], angles)
-        if use_cache:
-            # The next query supplies its own K/V. Clone tails to release prefill storage.
-            buffers.append(tuple(t[:, :, -(LOCAL_WINDOW - 1):].clone() for t in kv))
-    return x, tuple(buffers)
+            mixed = hierarchical_attention(q, token_q, memory, positions, self.gate_bias, full, trace, counts, generator)
+            auxiliary = None
+        hidden = hidden + self.out(mixed.flatten(2))
+        return hidden + self.ffn(self.ffn_norm(hidden)), memory, auxiliary
 
 
 class Shiyan2ForCausalLM(nn.Module):
@@ -133,63 +77,71 @@ class Shiyan2ForCausalLM(nn.Module):
         super().__init__()
         cfg = self.config = config or Shiyan2Config()
         self.embedding = nn.Embedding(cfg.vocab_size, cfg.width)
-        self.encoder = nn.ModuleList(AttentionLayer(cfg, kv_heads=4, intermediate=cfg.local_ffn) for _ in range(3))
-        self.blocks = nn.ModuleList(AttentionLayer(cfg, kv_heads=2, intermediate=cfg.global_ffn) for _ in range(6))
-        self.decoder = nn.ModuleList(AttentionLayer(cfg, kv_heads=4, intermediate=cfg.local_ffn) for _ in range(3))
-        self.readout = EvidenceAttention(cfg.width, heads=8)
+        self.layers = nn.ModuleList(HierarchicalLayer(cfg) for _ in range(6))
         self.final_norm = nn.RMSNorm(cfg.width, eps=1e-6)
         for module in self.modules():
             if isinstance(module, (nn.Linear, nn.Embedding)):
                 nn.init.normal_(module.weight, std=0.02)
 
-    def block_context(self, encoded, offset, past, use_cache):
-        batch, length, width = encoded.shape
-        previous = encoded.new_zeros(batch, 1, width) if past is None else past.context
-        # The input at absolute position 15 (zero-based) completes the first block.
-        summaries = encoded[:, (BLOCK - 1 - offset % BLOCK)::BLOCK]
-        block_cache = () if past is None else past.blocks
-        if summaries.size(1) == 0:
-            return previous.expand(-1, length, -1), previous, block_cache
+    def forward(self, input_ids, labels=None, *, past=None, use_cache=False, full_readout=False, trace_routing=False,
+                soft_gates=None, temperature=1.0, random_counts=None, generator=None, last_logit_only=None):
+        """Cached eval without labels returns [batch, 1, vocab] by default.
 
-        first = offset // BLOCK
-        ids = torch.arange(first, first + summaries.size(1), device=encoded.device)
-        angles = rope_angles(ids, width // 8)
-        allowed = torch.arange(first + ids.numel(), device=ids.device) <= ids[:, None]
-        updated = []
-        for i, layer in enumerate(self.blocks):
-            summaries, kv = layer(summaries, block_cache[i] if block_cache else None, angles, block_mask=allowed)
-            if use_cache:
-                k, v = kv
-                # On the first call V is a slice of the larger fused QKV projection.
-                updated.append((k, v if block_cache else v.clone()))
-        contexts = torch.cat((previous, summaries), dim=1)
-        slots = (torch.arange(length, device=ids.device) + offset % BLOCK + 1) // BLOCK
-        latest = summaries[:, -1:].clone() if use_cache else None
-        return contexts.index_select(1, slots), latest, tuple(updated)
-
-    def forward(self, input_ids, labels=None, *, past=None, use_cache=False, full_readout=False):
-        """Process new unpadded token IDs. Logits at i predict the token at i+1."""
-        offset = 0 if past is None else past.evidence.keys.size(1)
+        Pass last_logit_only=False to score every position while building a cache.
+        The full input always passes through every layer and updates all requested KV.
+        """
+        if last_logit_only is None:
+            last_logit_only = use_cache and not self.training and labels is None
+        if last_logit_only and labels is not None:
+            raise ValueError("Next-token loss requires logits at all labeled positions")
+        if soft_gates is None:
+            soft_gates = self.training and labels is not None and not full_readout
+        if soft_gates and (not isfinite(temperature) or temperature <= 0):
+            raise ValueError("Soft gate temperature must be positive and finite")
+        if soft_gates and (full_readout or trace_routing or random_counts is not None):
+            raise ValueError("Soft, full and discrete routing are separate modes")
+        if trace_routing and full_readout:
+            raise ValueError("Tracing block selection requires sparse readout")
+        offset = 0 if past is None else past.layers[0].keys.size(1)
         if input_ids.ndim != 2 or not 1 <= input_ids.size(1) <= self.config.context_length - offset:
             raise ValueError("Expected [batch, new_tokens] within the context limit")
+        if past is not None and past.layers[0].keys.size(0) != input_ids.size(0):
+            raise ValueError("Cached and new inputs must have the same batch size")
         if labels is not None and (past is not None or labels.shape != input_ids.shape):
             raise ValueError("Training requires full sequences and labels shaped like input_ids")
-        if past is not None and past.context.size(0) != input_ids.size(0):
-            raise ValueError("Cached and new inputs must have the same batch size")
         positions = torch.arange(offset, offset + input_ids.size(1), device=input_ids.device)
         angles = rope_angles(positions, self.config.width // 8)
-        encoded, enc_cache = local_stack(self.encoder, self.embedding(input_ids),
-                                         past.encoder if past else None, angles, use_cache)
-        contexts, latest, block_cache = self.block_context(encoded, offset, past, use_cache)
-        hidden, dec_cache = local_stack(self.decoder, encoded + contexts,
-                                        past.decoder if past else None, angles, use_cache)
-        hidden, evidence = self.readout(hidden, encoded, past.evidence if past else None, full_readout, use_cache)
+        hidden = self.embedding(input_ids)
+        cost_mask = None
+        if soft_gates and self.training and labels is not None:
+            cost_mask = F.pad(labels[:, 1:] != -100, (0, 1))
+            old = (positions + 1 - WINDOW).clamp_min(0)
+            capacity = (cost_mask * (old + (old + BLOCK - 1) // BLOCK)).sum().clamp_min(1)
+        auxiliaries = []
+        caches = []
+        traces = []
+        for i, layer in enumerate(self.layers):
+            trace = [] if trace_routing else None
+            hidden, memory, auxiliary = layer(
+                hidden, positions, angles, past.layers[i] if past else None, full_readout, trace,
+                temperature if soft_gates else None, cost_mask,
+                None if random_counts is None else random_counts[i], generator)
+            if cost_mask is not None:
+                auxiliaries.append(auxiliary / capacity)
+            if trace_routing:
+                traces.append(torch.cat(trace) if trace else positions.new_empty((0, 3)))
+            if use_cache:
+                caches.append(memory)
+        if last_logit_only:
+            hidden = hidden[:, -1:, :]
         logits = F.linear(self.final_norm(hidden), self.embedding.weight)
-        loss = None
+        lm_loss = None
         if labels is not None:
             targets = labels[:, 1:].reshape(-1)
-            predictions = logits[:, :-1].reshape(-1, logits.size(-1)).float()
-            total = F.cross_entropy(predictions, targets, ignore_index=-100, reduction="sum")
-            loss = total / (targets != -100).sum().clamp_min(1)
-        cache = Shiyan2Cache(enc_cache, block_cache, latest, dec_cache, evidence) if use_cache else None
-        return Shiyan2Output(logits, loss, cache)
+            total = F.cross_entropy(logits[:, :-1].reshape(-1, logits.size(-1)).float(), targets,
+                                    ignore_index=-100, reduction="sum")
+            lm_loss = total / (targets != -100).sum().clamp_min(1)
+        router_loss = torch.stack(auxiliaries).mean() if auxiliaries else None
+        loss = lm_loss if router_loss is None else lm_loss + self.config.router_loss_weight * router_loss
+        return Shiyan2Output(logits, loss, Shiyan2Cache(tuple(caches)) if use_cache else None,
+                            lm_loss, router_loss, tuple(traces) if trace_routing else None)

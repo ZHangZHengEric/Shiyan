@@ -31,6 +31,12 @@ SELF = re.compile(r"(?:\bi (?:am|was)|\bi['’]m|\bmy name is|\brefer to me as|^
                   r"trained|created|built|made|by|called|named|from|provided|and)){0,9}"
                   r"[\s,:，：]*" + BRAND + r"(?![a-z])", re.I)
 INLINE = re.compile(r"^\s*<think>(.*?)</think>\s*(.*)$", re.S)
+STEP_NAME = r"(?:step(?:[- ]?3\.5(?:[- ]?flash)?)?(?![\w-])|阶跃星辰|階躍星辰|stepfun\b)"
+STEP_INTRO = re.compile(
+    r"^\s*(?:(?:你好|您好|hello|hi)[\s！!，,。.:：]+)?"
+    r"(?:我(?:是(?:由)?|叫)|你(?:是(?:由)?|叫)|i(?: am|['’]m)|my name is|you are)\s*"
+    + STEP_NAME, re.I)
+STEP_MAKER = re.compile(r"阶跃星辰|階躍星辰|\bstepfun\b", re.I)
 LEAK = re.compile(r"<(?:/?think|/?analysis)>|as (?:I |we )?(?:reasoned|thought) above|"
                   r"上述思考|如前面的推理|^\s*\**(?:analysis|thought|思考过程)\**\s*[:：]", re.I)
 
@@ -44,6 +50,8 @@ def identity_reason(messages):
             for field in ("content", "reasoning_content"):
                 value = msg.get(field, "")
                 lower = value.lower()
+                if STEP_MAKER.search(value[:180]) and STEP_INTRO.match(value[:180].replace("**", "")):
+                    return "identity_claim_" + role
                 if any(brand in lower for brand in BRANDS) and SELF.search(value):
                     return "identity_claim_" + role
     return None

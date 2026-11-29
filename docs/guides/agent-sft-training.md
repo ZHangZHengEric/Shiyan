@@ -1,8 +1,10 @@
 # 拾言 Agent SFT 训练与验收
 
-当前语料入口见 [v2.3 中文 Agent 与纯问答扩充](agent-sft-v23.md)。本页记录 v2.1 的验收快照和沿用的训练协议。
+当前 Shiyan 1 的 2K SFT 使用主语料与身份数据合并后的 token 缓存，训练入口见下文。v2、v2.1 等编号指历史语料快照。本页保留 v2.1 当时的验收统计。[当前缓存记录](../reference/agent-sft-token-cache-20261129.json)
 
-训练机 `rcrai-4090` 的 `/gfs/zhangzheng/shiyan/agent-sft-v2.1/` 保存训练集、验证集、隔离记录和验收预览。消息和工具定义占 **24,204,363,977 字节（24.20 GB）**，训练 1,234,438 场，验证 12,451 场。每行是一场完整会话。[分片与哈希](../reference/agent-sft-v2-report.json) · [固定来源与许可](agent-sft.md)
+成对版本保留所有原会话，并为每场带思考的会话增加一份关闭思考的样本。原版和副本在同一训练或验证划分中。使用两种形式时，将下文的 `POOL` 设为 `/gfs/zhangzheng/shiyan/sft-paired-20261129/tokens`。仅使用本次新增的 off 副本时，将其设为同目录的 `derived-tokens`。两种入口均按整场长度选择样本。[成对版本统计](../reference/agent-sft-paired-20261129.json)
+
+训练机 `rcrai-4090` 的 `agent-sft-v2.1/` 目录保留历史报告、配方和隔离记录。该快照验收时，消息和工具定义占 **24,204,363,977 字节（24.20 GB）**，训练 1,234,438 场，验证 12,451 场。每行是一场完整会话。[分片与哈希](../reference/agent-sft-v2-report.json) · [固定来源与许可](agent-sft.md)
 
 | 会话 | 数量 | 含义 |
 | --- | ---: | --- |
@@ -18,23 +20,29 @@
 
 **中文覆盖**为 107,418 场，占 8.61%。实际使用工具的 767,111 场中，仅 499 场中文，约 0.065%。中文数学样本主要是中文题面和解答配英文推理。要评测中文 Agent，宜单列澄清、用户改口、参数纠错和读取工具返回，按中文助手目标 token 与任务成功率衡量。
 
+## 原始语料选择与 2K 核查
+
+训练机的 `official-sft-20261128/build-20gb.py` 与仓库的 `scripts/corpus/build_raw_sft_pool.py` 使用同一套规则。构建时传入新目录。原始消息先按用户文字标记语言，无法判断时参考其他用户轮和助手正文。跨语言回复、短问候、纯工具调用和只含数字的回答均可进入后续校验。未判定为中英文的记录进入 `und/`，占用非中文预算。中文占比按字节和条数分别核对。来源回执分别记录配额和重复导致的跳过，格式与身份隔离原因由转换回执记录。
+
+字节预算只描述原始池。新 token 缓存的训练、验证回执各有 `context_2048`，按语言列出 2K 内的会话和 assistant token 数，并统计实际调用工具、仅声明工具、普通聊天、短首问和多轮用户消息。短首问按去掉首尾空白后不超过八个字符统计，作为覆盖度指标。
+
 ## 控制协议与 loss
 
-调用方传 `reasoning_effort`，模板将其写入 system 段，并在每个 assistant 回合预填前缀。四档沿用同一套工具和角色协议。
+调用方传 `reasoning_effort`，模板在新 assistant 回合的 `<|think_start|>` 之后预填强度。已完成回合使用各自记录的强度和推理正文。四档沿用同一套工具和角色协议。
 
 | 档位 | assistant 前缀（聊天模板提供） | SFT 中计入 loss 的内容 |
 | --- | --- | --- |
-| `off` | 连续的思考起止标记，块内为空 | 可见正文、工具调用及该回合的结束标记 |
-| `low / medium / high` | 思考起始标记 | 思考正文及其结束标记，然后是可见正文、工具调用及回合结束标记 |
+| `off` | 思考起始标记、强度行与思考结束标记 | 可见正文、工具调用及该回合的结束标记 |
+| `low / medium / high` | 思考起始标记与强度行 | 思考正文及其结束标记，然后是可见正文、工具调用及回合结束标记 |
 
 系统指令、工具定义、用户发言、工具回包和预填前缀都进入上下文，标签设为 `-100`。批内 padding 同样忽略。模型学习每一轮 assistant 的目标。工具调用产生的 JSON 包含稳定调用 ID、函数名和参数，回包含对应 ID。模板保留原任务的业务约束，并替换已知搜索来源要求模型手写 Thought/Search/Observation 的旧传输说明。
 
 ```text
-off    <|assistant|>\n<|think_start|><|think_end|>   ← 下一 token 开始作答或调用工具
-medium <|assistant|>\n<|think_start|>                ← 下一 token 开始思考，可提前结束
+off    <|assistant|>\n<|think_start|>reasoning_effort=off\n<|think_end|>   ← 下一 token 开始作答或调用工具
+medium <|assistant|>\n<|think_start|>reasoning_effort=medium\n             ← 下一 token 开始思考，可提前结束
 ```
 
-初版优先读取行级 `reasoning_effort`。缺少显式标签时，用拾言 tokenizer 计算单场内最长一轮思考的 token 数。1–128 为 low，129–512 为 medium，513 及以上为 high。这是长度弱标签。任务难度、决策正确性和模型是否值得花更多计算，需要用同题跨档评测。SFT 教模型响应档位，推理程序可选地限制显式思考长度；后续 RL 可同时考虑工具执行、最终任务成功率和 token 成本。[Qwen3 模式融合训练](https://qwenlm.github.io/blog/qwen3/)
+优先读取每条助手消息的 `reasoning_effort`。旧训练记录可以用行级标签作为可训练轮的默认值。缺少标签时，用拾言 tokenizer 分别计算各轮思考的 token 数。1–128 为 low，129–512 为 medium，513 及以上为 high。这是长度弱标签。任务难度、决策正确性和模型是否值得花更多计算，需要用同题跨档评测。SFT 教模型响应档位，推理程序可选地限制显式思考长度；后续 RL 可同时考虑工具执行、最终任务成功率和 token 成本。[Qwen3 模式融合训练](https://qwenlm.github.io/blog/qwen3/)
 
 ```python
 from shiyan.agent import agent_generation_inputs
@@ -49,14 +57,14 @@ result = model.generate(**options)
 completion = result[0, options["input_ids"].shape[1]:]
 ```
 
-示例的 128 是本次调用指定的硬上限。助手可以提前结束。每收到一次工具回包，带回配对的调用与结果，再为下一助手回合生成前缀与预算。关闭时传 `reasoning_effort="off"`，解码器禁止生成思考边界。普通的解释性文字仍可出现在可见回答里。
+示例的 128 是本次调用指定的硬上限。助手可以提前结束。把助手当轮实际选择的强度与 `reasoning_content` 存入历史。每收到一次工具回包，带回配对的调用与结果，再为下一助手回合生成前缀与预算。关闭时传 `reasoning_effort="off"`，解码器禁止生成思考边界。普通的解释性文字仍可出现在可见回答里。
 
 ## 训练入口
 
 从仓库根目录执行。环境需安装项目的训练依赖，将 `BASE_CHECKPOINT` 指向实际预训练检查点，`OUT` 指向新的训练输出目录。
 
 ```bash
-POOL=/gfs/zhangzheng/shiyan/agent-sft-v2.1
+POOL=/gfs/zhangzheng/shiyan/sft-tokens-20gb-20261129
 scripts/sft.sh --sft_format agent \
   --train_file "$POOL/train" --validation_file "$POOL/validation" \
   --tokenizer_dir /gfs/zhangzheng/shiyan/prepared/tokenizer-v1 \

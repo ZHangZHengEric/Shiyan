@@ -1,0 +1,110 @@
+{
+  "root": "/gfs/zhangzheng/shiyan/agent-sft-candidates-20261128",
+  "hash_verified_files": 279,
+  "repositories": {
+    "dengxiaodi/deepseek-v4.1-flash-distill-zh-2k": {
+      "files": 2,
+      "all_bytes": 22096562,
+      "data_bytes": 22092249,
+      "rows": 2000,
+      "thinking": 2000
+    },
+    "Valen-Team/Roller-WildClawBench-Trajectories": {
+      "files": 11,
+      "all_bytes": 130789147,
+      "data_bytes": 130764129,
+      "rows": 840,
+      "with_tool_calls": 789,
+      "has_messages_and_tools": 706
+    },
+    "zake7749/Qwen4-Max-Agentic-Trajectories": {
+      "files": 12,
+      "all_bytes": 10438332,
+      "data_bytes": 10420519,
+      "rows": 1722,
+      "thinking": 1722,
+      "structured_call": 1039,
+      "call_and_response": 1039,
+      "multi_user": 161,
+      "zh_by_text": 74,
+      "zh_multi_user_call_and_response": 15,
+      "unique_ids": 1722
+    },
+    "Pointer0111/webwalkerqa-paired-trajectories": {
+      "files": 2,
+      "all_bytes": 5338136,
+      "data_bytes": 5335789,
+      "rows": 72,
+      "teacher": 36,
+      "teacher_success": 25
+    },
+    "internlm/WildClawBench-Trajectories": {
+      "files": 245,
+      "all_bytes": 62201943,
+      "data_bytes": 62189063,
+      "rows": 240,
+      "with_tool_calls": 239,
+      "zh_task_suffix": 48
+    },
+    "r0b0tlab/qwen3.8-max-glm5.2-kimi-k3-distillation": {
+      "files": 5,
+      "all_bytes": 5559638,
+      "data_bytes": 5472658,
+      "rows": 5935,
+      "thinking": 5898,
+      "structured_call": 5337,
+      "call_and_response": 5337,
+      "multi_user": 953,
+      "zh_by_text": 0,
+      "zh_multi_user_call_and_response": 0,
+      "sft_dialogue": 598,
+      "sft_tools": 5337,
+      "unique_ids": 5935
+    }
+  },
+  "identity": {
+    "rows": 100,
+    "sha256": "d0a2ddd144d54711f35662aa4cc0ddb3397cb32e77cd58994948bed7535b9c60"
+  },
+  "language_heuristic": "At least five Han characters in a user message and five in the final assistant message; includes quoted text and may include Japanese.",
+  "excluded_after_verification": {
+    "shadowpa0327/qwen3.8-flash-next-perfectblend-think": {
+      "file": {
+        "repo": "shadowpa0327/qwen3.8-flash-next-perfectblend-think",
+        "revision": "16c26cff8f5828b9a110a10b810f54f85b6b7afb",
+        "path": "data/train.jsonl",
+        "bytes": 2880784122,
+        "sha256": "212e3398e531893fa417fbe2ef9afc018f02631393c8f992b07f1963b6dc117e",
+        "blob": "89b6104d50ee60cf4431d2aed93a9ea7ae649dce"
+      },
+      "audited": {
+        "files": 2,
+        "all_bytes": 2880788145,
+        "data_bytes": 2880784122,
+        "rows": 348841,
+        "multi_user": 46469,
+        "truncated": 36415,
+        "thinking": 348841,
+        "structured_call": 0,
+        "tool_declared": 0,
+        "has_tool_role": 0,
+        "zh_by_text": 351,
+        "zh_multi_user_untruncated": 21
+      },
+      "reason": "Non-agent prompt corpus uploaded 2024-10-13; subsequent changes only updated the README. Original prompts exceed two years. Removed newly staged data file.",
+      "source_history": "https://huggingface.co/datasets/mlabonne/open-perfectblend/commits/main"
+    }
+  },
+  "retained_repository_count": 6,
+  "retained_data_bytes": 236274407,
+  "retained_raw_rows": 10809,
+  "status": "Raw candidates only, not promoted to training splits",
+  "revisions": {
+    "dengxiaodi/deepseek-v4.1-flash-distill-zh-2k": "c6f00b205a0571564a8952c0185ec7d2e04da2d4",
+    "Valen-Team/Roller-WildClawBench-Trajectories": "1545f93ecb3fd73de1bc98887f7e63c8d583b6d3",
+    "zake7749/Qwen4-Max-Agentic-Trajectories": "012faca5ae3638361907f1e9bc249e31589dd9d7",
+    "Pointer0111/webwalkerqa-paired-trajectories": "1842cab24d5c151e776e087b4bc265341629f6bc",
+    "internlm/WildClawBench-Trajectories": "f2cafb4e53d0f5ae8edd2097c3b60276ecf2d04f",
+    "r0b0tlab/qwen3.8-max-glm5.2-kimi-k3-distillation": "7a3473446840bcc397928cd8183d4b3ba3ca13a7"
+  }
+}

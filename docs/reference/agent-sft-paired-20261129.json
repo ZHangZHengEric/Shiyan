@@ -1,0 +1,244 @@
+{
+  "base_ready": "/gfs/zhangzheng/shiyan/sft-ready-20gb-20261129",
+  "base_cache": "/gfs/zhangzheng/shiyan/sft-tokens-20gb-20261129",
+  "output": "/gfs/zhangzheng/shiyan/sft-paired-20261129",
+  "original": {
+    "train": {
+      "en": {
+        "all": {
+          "rows": 381820,
+          "thinking": 234144,
+          "pure_chat": 305405,
+          "pure_chat_direct": 110206,
+          "pure_chat_multi_user": 10875,
+          "pure_chat_multi_user_direct": 13
+        },
+        "short": {
+          "rows": 148673,
+          "thinking": 48576,
+          "pure_chat": 145580,
+          "pure_chat_direct": 100097,
+          "pure_chat_multi_user": 1942,
+          "pure_chat_multi_user_direct": 12
+        }
+      },
+      "und": {
+        "all": {
+          "rows": 10956,
+          "thinking": 9231,
+          "pure_chat": 10951,
+          "pure_chat_direct": 1725,
+          "pure_chat_multi_user": 2856,
+          "pure_chat_multi_user_direct": 0
+        },
+        "short": {
+          "rows": 3286,
+          "thinking": 1639,
+          "pure_chat": 3285,
+          "pure_chat_direct": 1647,
+          "pure_chat_multi_user": 134,
+          "pure_chat_multi_user_direct": 0
+        }
+      },
+      "zh": {
+        "all": {
+          "rows": 1065008,
+          "thinking": 543245,
+          "pure_chat": 1060962,
+          "pure_chat_direct": 521763,
+          "pure_chat_multi_user": 1510,
+          "pure_chat_multi_user_direct": 320
+        },
+        "short": {
+          "rows": 903120,
+          "thinking": 386665,
+          "pure_chat": 903103,
+          "pure_chat_direct": 516455,
+          "pure_chat_multi_user": 431,
+          "pure_chat_multi_user_direct": 141
+        }
+      }
+    },
+    "validation": {
+      "en": {
+        "all": {
+          "rows": 3883,
+          "thinking": 2356,
+          "pure_chat": 3153,
+          "pure_chat_direct": 1164,
+          "pure_chat_multi_user": 113,
+          "pure_chat_multi_user_direct": 0
+        },
+        "short": {
+          "rows": 1554,
+          "thinking": 505,
+          "pure_chat": 1531,
+          "pure_chat_direct": 1049,
+          "pure_chat_multi_user": 20,
+          "pure_chat_multi_user_direct": 0
+        }
+      },
+      "und": {
+        "all": {
+          "rows": 109,
+          "thinking": 89,
+          "pure_chat": 109,
+          "pure_chat_direct": 20,
+          "pure_chat_multi_user": 26,
+          "pure_chat_multi_user_direct": 0
+        },
+        "short": {
+          "rows": 32,
+          "thinking": 13,
+          "pure_chat": 32,
+          "pure_chat_direct": 19,
+          "pure_chat_multi_user": 1,
+          "pure_chat_multi_user_direct": 0
+        }
+      },
+      "zh": {
+        "all": {
+          "rows": 10794,
+          "thinking": 5478,
+          "pure_chat": 10756,
+          "pure_chat_direct": 5316,
+          "pure_chat_multi_user": 18,
+          "pure_chat_multi_user_direct": 3
+        },
+        "short": {
+          "rows": 9164,
+          "thinking": 3911,
+          "pure_chat": 9163,
+          "pure_chat_direct": 5253,
+          "pure_chat_multi_user": 2,
+          "pure_chat_multi_user_direct": 1
+        }
+      }
+    }
+  },
+  "augmented": {
+    "train": {
+      "original": 1457784,
+      "derived": 786620,
+      "rows": 2244404,
+      "positions": 8165016193,
+      "supervised": 5477527760,
+      "over_256k": 46,
+      "bytes": 73534778832,
+      "context_2048": {
+        "en": {
+          "rows": 306196,
+          "assistant_tokens": 194233693,
+          "chat_rows": 299828,
+          "chat_assistant_tokens": 191896559,
+          "declared_only_rows": 4773,
+          "declared_only_assistant_tokens": 1753319,
+          "agent_rows": 1595,
+          "agent_assistant_tokens": 583815,
+          "multi_user_rows": 6201,
+          "short_first_user_rows": 330,
+          "short_first_user_assistant_tokens": 302403
+        },
+        "und": {
+          "rows": 6942,
+          "assistant_tokens": 5854219,
+          "chat_rows": 6940,
+          "chat_assistant_tokens": 5853406,
+          "short_first_user_rows": 49,
+          "short_first_user_assistant_tokens": 58772,
+          "multi_user_rows": 450,
+          "declared_only_rows": 2,
+          "declared_only_assistant_tokens": 813
+        },
+        "zh": {
+          "rows": 1423860,
+          "assistant_tokens": 716999276,
+          "chat_rows": 1423811,
+          "chat_assistant_tokens": 716981231,
+          "short_first_user_rows": 226,
+          "short_first_user_assistant_tokens": 240328,
+          "agent_rows": 32,
+          "agent_assistant_tokens": 12489,
+          "multi_user_rows": 847,
+          "declared_only_rows": 17,
+          "declared_only_assistant_tokens": 5556
+        }
+      },
+      "loader": {
+        "2048": 1736998,
+        "262144": 2244358
+      }
+    },
+    "validation": {
+      "original": 14786,
+      "derived": 7923,
+      "rows": 22709,
+      "positions": 74494213,
+      "supervised": 51176291,
+      "over_256k": 0,
+      "bytes": 671021336,
+      "context_2048": {
+        "en": {
+          "rows": 3164,
+          "assistant_tokens": 1932197,
+          "chat_rows": 3115,
+          "chat_assistant_tokens": 1915053,
+          "declared_only_rows": 37,
+          "declared_only_assistant_tokens": 12637,
+          "multi_user_rows": 66,
+          "agent_rows": 12,
+          "agent_assistant_tokens": 4507
+        },
+        "und": {
+          "rows": 64,
+          "assistant_tokens": 52548,
+          "chat_rows": 64,
+          "chat_assistant_tokens": 52548,
+          "multi_user_rows": 5
+        },
+        "zh": {
+          "rows": 14446,
+          "assistant_tokens": 7228771,
+          "chat_rows": 14444,
+          "chat_assistant_tokens": 7228062,
+          "multi_user_rows": 5,
+          "agent_rows": 2,
+          "agent_assistant_tokens": 709,
+          "short_first_user_rows": 1,
+          "short_first_user_assistant_tokens": 1655
+        }
+      },
+      "loader": {
+        "2048": 17674,
+        "262144": 22709
+      }
+    }
+  },
+  "pair_verification": {
+    "files": 164,
+    "rows": 794543,
+    "train": 786620,
+    "validation": 7923
+  },
+  "direct_only": {
+    "train": {
+      "rows": 786620,
+      "2048": 681919,
+      "supervised": 740020051
+    },
+    "validation": {
+      "rows": 7923,
+      "2048": 6924,
+      "supervised": 7091001
+    }
+  },
+  "zh_2k_no_tool_prompt_review": {
+    "scope": "original/train/zh; <=2048; no declared tools, calls or tool messages",
+    "random_seed": 20261129,
+    "sampled": 100,
+    "multi_user": 0,
+    "identifiable_everyday_requests": 1,
+    "example_index": "zh/shard-0021.arrow, eligible ordinal 76 (zero based)",
+    "description": "首个用户意图逐条复核；生活沟通或个人生活求助计入日常，考试和知识提问另计。唯一明显的生活求助是选择适合家庭成员的装修风格。"
+  }
+}

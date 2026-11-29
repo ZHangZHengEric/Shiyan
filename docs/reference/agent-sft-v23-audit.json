@@ -1,16 +1,16 @@
 {
-  "verified_files": 34,
+  "verified_files": 22,
   "counts": {
-    "rows": 1292435,
+    "rows": 1068788,
     "tool_calls": 2303990,
-    "payload_bytes": 24337736439,
+    "payload_bytes": 23077228210,
     "en_tool": 767338,
     "native_thinking_tool": 664736,
     "derived_direct_tool": 101876,
     "tools_declared_without_call": 45391,
-    "tool_free": 446336,
-    "en_tool_free": 256876,
-    "zh_tool_free": 117087,
+    "tool_free": 222689,
+    "en_tool_free": 47262,
+    "zh_tool_free": 103054,
     "fr_tool_free": 14497,
     "de_tool_free": 14473,
     "es_tool_free": 14450,
@@ -19,7 +19,7 @@
     "zh_tool": 33370,
     "native_direct_tool": 34096
   },
-  "distinct_validation_prompts": 11671,
+  "distinct_validation_prompts": 9402,
   "overlapping_train_prompts": 0,
-  "preview_rows": 945
+  "preview_rows": 572
 }

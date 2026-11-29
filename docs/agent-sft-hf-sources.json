@@ -1,21 +1,5 @@
 [
   {
-    "source": "CMRC2018",
-    "repository": "hfl/cmrc2018",
-    "revision": "137f2c45a24275fb68f6961c4d357f46288886aa",
-    "path": "data/train-00000-of-00001.parquet",
-    "sha256": "2b5ee0ce1caf754c8d164eeba467039d17a8e8b41ad7a791262869d7470826fb",
-    "license": "CC-BY-SA-4.0"
-  },
-  {
-    "source": "OASST1",
-    "repository": "OpenAssistant/oasst1",
-    "revision": "fdf72ae0827c1cda404aff25b6603abec9e3399b",
-    "path": "data/train-00000-of-00001-b42a775f407cee45.parquet",
-    "sha256": "bbfadf5ed1278ba2208c837fdcad865adf65f5df55d80abadab2745db13fcb5e",
-    "license": "Apache-2.0"
-  },
-  {
     "source": "ToolACE",
     "repository": "Team-ACE/ToolACE",
     "revision": "6bda777c88d21e5a204703c1ee45597a8fa4f734",

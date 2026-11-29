@@ -165,95 +165,6 @@
       }
     },
     {
-      "output": "HuggingFaceH4/ultrachat_200k/data/train_sft-00000-of-00003-a3ecf92756993583.parquet.sft.jsonl",
-      "source_sha256": "0046a152c06fbc4eb87470c6010aaae62930b660db85e4d34102ec7a8a711fc3",
-      "counts": {
-        "payload_bytes": 412629052,
-        "train": 68608,
-        "native_direct": 69278,
-        "multi_user": 69274,
-        "tool": 0,
-        "multi_user_with_tools": 0,
-        "multi_call_round": 0,
-        "single_user_multi_call_round": 0,
-        "validation": 670
-      },
-      "rejected": {
-        "identity_claim_assistant": 1
-      },
-      "languages": {
-        "en": 69278
-      },
-      "files": {
-        "train": {
-          "bytes": 415550710,
-          "sha256": "4df5c3018ee32255ccc7c14bef1c1c3e653d0e0c3ff6821c5141eeb5c845d2d9"
-        },
-        "validation": {
-          "bytes": 4064315,
-          "sha256": "c443ae48075fdd444e90df9554e1809c9ea6d0e60e14a0453ceffb386d0de6b9"
-        }
-      }
-    },
-    {
-      "output": "HuggingFaceH4/ultrachat_200k/data/train_sft-00001-of-00003-0a1804bcb6ae68c6.parquet.sft.jsonl",
-      "source_sha256": "48e496f50bc9b0e20fe124ebac88b41fa2a614496b5cba1ff0ebc816fbba7e4c",
-      "counts": {
-        "payload_bytes": 413150082,
-        "validation": 722,
-        "native_direct": 69271,
-        "multi_user": 69267,
-        "tool": 0,
-        "multi_user_with_tools": 0,
-        "multi_call_round": 0,
-        "single_user_multi_call_round": 0,
-        "train": 68549
-      },
-      "rejected": {},
-      "languages": {
-        "en": 69271
-      },
-      "files": {
-        "train": {
-          "bytes": 415740930,
-          "sha256": "230fd87544be5f1f8e421e05391443618dfa6735314662c2b10a2c6d55523895"
-        },
-        "validation": {
-          "bytes": 4394424,
-          "sha256": "1c62007424709889a6c966a8d60344710b40f1cfd9a14f8a7566dee2f4df1147"
-        }
-      }
-    },
-    {
-      "output": "HuggingFaceH4/ultrachat_200k/data/train_sft-00002-of-00003-ee46ed25cfae92c6.parquet.sft.jsonl",
-      "source_sha256": "289edd9d93fc5a5324ba82209db46332e8f4c6f68f0f4c42b104187aca5d7be9",
-      "counts": {
-        "payload_bytes": 413659203,
-        "train": 68594,
-        "native_direct": 69284,
-        "multi_user": 69281,
-        "tool": 0,
-        "multi_user_with_tools": 0,
-        "multi_call_round": 0,
-        "single_user_multi_call_round": 0,
-        "validation": 690
-      },
-      "rejected": {},
-      "languages": {
-        "en": 69284
-      },
-      "files": {
-        "train": {
-          "bytes": 416436775,
-          "sha256": "8e8a24253a927ba2c498a61da044abc8e4bdcf4764358c158c67e8e287e8d551"
-        },
-        "validation": {
-          "bytes": 4209006,
-          "sha256": "c359d3117a66614c2c091c09680b6923cc969892757f533ddab42520c747cd8b"
-        }
-      }
-    },
-    {
       "output": "llamafactory/glaive_toolcall_zh/glaive_toolcall_zh_1k.json.sft.jsonl",
       "source_sha256": "41d0d7c3db4560552c61044b6f07b1b8b9e59f68a8a533c0dc8e8597862f3309",
       "counts": {
@@ -279,37 +190,6 @@
         "validation": {
           "bytes": 4993,
           "sha256": "da4d672e4f811116c8668541e287397fdb22a7af4c719e18293018a29325da49"
-        }
-      }
-    },
-    {
-      "output": "CohereLabs/aya_dataset/data/train-00000-of-00001.parquet.sft.jsonl",
-      "source_sha256": "75d51b789e8c8324615a05de57b43f336fe177c2880ea125b05e4ca464fac779",
-      "counts": {
-        "payload_bytes": 1398296,
-        "train": 3824,
-        "native_direct": 3865,
-        "multi_user": 0,
-        "tool": 0,
-        "multi_user_with_tools": 0,
-        "multi_call_round": 0,
-        "single_user_multi_call_round": 0,
-        "validation": 41
-      },
-      "rejected": {
-        "reviewed_incorrect_answer": 1
-      },
-      "languages": {
-        "zh": 3865
-      },
-      "files": {
-        "train": {
-          "bytes": 1926778,
-          "sha256": "3dacdbf2dc5d1922d625b62c4e9231223dc80c7ac96b9c38d2ec230e053298e1"
-        },
-        "validation": {
-          "bytes": 19746,
-          "sha256": "4d0cda052cb5b2b3652a52b55ce2d8cdfd7262daf8bf8aeabb91d2101d629856"
         }
       }
     },
@@ -490,86 +370,6 @@
       }
     },
     {
-      "output": "hf-qa/CMRC2018.jsonl",
-      "counts": {
-        "payload_bytes": 16459394,
-        "train": 9978,
-        "native_direct": 10103,
-        "tool": 0,
-        "multi_user": 0,
-        "multi_user_with_tools": 0,
-        "multi_call_round": 0,
-        "single_user_multi_call_round": 0,
-        "validation": 125
-      },
-      "rejected": {
-        "source_selection_or_noncanonical_format": 39
-      },
-      "languages": {
-        "zh": 10103
-      },
-      "files": {
-        "train": {
-          "bytes": 17833260,
-          "sha256": "0a43762da49546f40345d27c8adb5358fa2cc1fb531ad1216f31a29771a5d1e9"
-        },
-        "validation": {
-          "bytes": 218717,
-          "sha256": "7e3fe84af74d451aaa3ebdd4b7c09b18bafcf7083f594603980fa4081387ace5"
-        }
-      },
-      "upstream": {
-        "source": "CMRC2018",
-        "repository": "hfl/cmrc2018",
-        "revision": "137f2c45a24275fb68f6961c4d357f46288886aa",
-        "path": "data/train-00000-of-00001.parquet",
-        "sha256": "2b5ee0ce1caf754c8d164eeba467039d17a8e8b41ad7a791262869d7470826fb",
-        "license": "CC-BY-SA-4.0"
-      }
-    },
-    {
-      "output": "hf-qa/OASST1.jsonl",
-      "counts": {
-        "payload_bytes": 3212202,
-        "train": 1825,
-        "native_direct": 1846,
-        "tool": 0,
-        "multi_user": 447,
-        "multi_user_with_tools": 0,
-        "multi_call_round": 0,
-        "single_user_multi_call_round": 0,
-        "validation": 21
-      },
-      "rejected": {
-        "source_identity": 37,
-        "identity_or_analysis": 5,
-        "duplicate": 1,
-        "source_selection_or_noncanonical_format": 82548
-      },
-      "languages": {
-        "en": 1781,
-        "zh": 65
-      },
-      "files": {
-        "train": {
-          "bytes": 3501370,
-          "sha256": "b70e21d4663133c18981416e56fdc7ace18e5b1125b74b408155bd3abcdd330a"
-        },
-        "validation": {
-          "bytes": 33706,
-          "sha256": "8e636fcdf10cce8e6804401a96dee094f0b4b82bdd8ef2a8e10d3019bd708297"
-        }
-      },
-      "upstream": {
-        "source": "OASST1",
-        "repository": "OpenAssistant/oasst1",
-        "revision": "fdf72ae0827c1cda404aff25b6603abec9e3399b",
-        "path": "data/train-00000-of-00001-b42a775f407cee45.parquet",
-        "sha256": "bbfadf5ed1278ba2208c837fdcad865adf65f5df55d80abadab2745db13fcb5e",
-        "license": "Apache-2.0"
-      }
-    },
-    {
       "output": "hf-agent/ToolACE.jsonl",
       "counts": {
         "payload_bytes": 3521081,
@@ -611,24 +411,23 @@
       }
     }
   ],
-  "parent_sha256": "d373b382b356087176fec9f66918a8d4d616ebcec33a2a4064cb46f2d4353b7e",
   "counts": {
-    "payload_bytes": 24337736439,
-    "train": 1279563,
+    "payload_bytes": 23077228210,
+    "train": 1058185,
     "native_thinking": 932797,
-    "multi_user": 555659,
+    "multi_user": 347390,
     "tool": 800708,
     "multi_user_with_tools": 334520,
     "multi_call_round": 552303,
     "single_user_multi_call_round": 255493,
     "derived_direct": 101876,
-    "validation": 12872,
-    "native_direct": 257762,
+    "validation": 10603,
+    "native_direct": 34115,
     "completed_prefix": 127
   },
   "languages": {
-    "en": 1069605,
-    "zh": 150457,
+    "en": 859991,
+    "zh": 136424,
     "fr": 14497,
     "de": 14473,
     "es": 14450,
@@ -637,9 +436,8 @@
   },
   "rejected": {
     "visible_analysis_marker": 475,
-    "identity_claim_assistant": 5,
+    "identity_claim_assistant": 4,
     "identity_question": 1,
-    "reviewed_incorrect_answer": 1,
     "no_observation": 386804,
     "noncanonical_blocks": 36150,
     "outside_declared_text_tools": 31944,
@@ -662,11 +460,10 @@
     "nonnumeric_aggregate": 3,
     "ambiguous_column": 57,
     "duplicate_trajectory": 2,
-    "source_selection_or_noncanonical_format": 91603,
-    "source_identity": 37,
-    "identity_or_analysis": 5,
-    "duplicate": 1,
     "empty_assistant_target": 5,
-    "outside_target_type": 1553
-  }
+    "outside_target_type": 1553,
+    "source_selection_or_noncanonical_format": 9016
+  },
+  "parent_sha256_before_retirement": "d373b382b356087176fec9f66918a8d4d616ebcec33a2a4064cb46f2d4353b7e",
+  "parent_sha256": "836e731228109e41ca535f05c3812214e7e166099a9a2fdaa048eced434f8da4"
 }

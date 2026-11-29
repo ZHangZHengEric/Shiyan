@@ -1,7 +1,20 @@
 {%- set effort = reasoning_effort | default('off') %}
 {%- if effort not in ['off', 'low', 'medium', 'high'] %}{{- raise_exception('Invalid reasoning_effort') }}{%- endif %}
-{%- set prefix = '<|assistant|>\n<|think_start|>' + ('<|think_end|>' if effort == 'off' else '') %}
+{%- set assistant_start = '<|assistant|>\n<|think_start|>' %}
 {%- macro safe(value) -%}{{- value | replace('<|', '\\u003c|') -}}{%- endmacro %}
+{%- macro assistant_prefix(level) -%}
+    {{- assistant_start }}
+    {%- if level %}{{- 'reasoning_effort=' + level + '\n' }}{%- endif %}
+    {%- if level == 'off' %}{{- '<|think_end|>' }}{%- endif %}
+{%- endmacro %}
+{%- macro assistant_target(m, level) -%}
+    {%- if level != 'off' %}{{- safe(m.reasoning_content | default('', true)) + '<|think_end|>' }}{%- endif %}
+    {{- safe(m.content | default('', true)) }}
+    {%- for call in m.tool_calls | default([], true) %}
+        {{- '<|tool_call|>' + safe(call | tojson(ensure_ascii=False, separators=(',', ':'))) + '<|tool_call_end|>' }}
+    {%- endfor %}
+    {{- '<|im_end|>' }}
+{%- endmacro %}
 {{- bos_token + '<|system|>\n' }}
 {%- if messages and messages[0].role == 'system' %}
     {%- set system_text = messages[0].content %}
@@ -12,29 +25,29 @@
     {%- endif %}
     {{- safe(system_text) + '\n' }}
 {%- endif %}
-{{- 'reasoning_effort=' + effort }}
-{%- if tools %}{{- '\n<|tools|>\n' + safe(tools | tojson(ensure_ascii=False, separators=(',', ':'))) }}{%- endif %}
+{%- if tools %}{{- '<|tools|>\n' + safe(tools | tojson(ensure_ascii=False, separators=(',', ':'))) }}{%- endif %}
 {{- '<|im_end|>\n' }}
 {%- for m in messages %}
     {%- if m.role == 'system' %}
-        {%- if not loop.first %}{{- raise_exception('Unexpected system message') }}{%- endif %}
+        {%- if not loop.first %}{{- '<|system|>\n' + safe(m.content) + '<|im_end|>\n' }}{%- endif %}
     {%- elif m.role == 'user' %}
         {{- '<|user|>\n' + safe(m.content) + '<|im_end|>\n' }}
     {%- elif m.role == 'tool' %}
         {{- '<|tool|>\n' + safe({'tool_call_id': m.tool_call_id, 'name': m.name | default(''), 'content': m.content} | tojson(ensure_ascii=False, separators=(',', ':'))) + '<|im_end|>\n' }}
     {%- elif m.role == 'assistant' %}
-        {{- prefix }}
-        {%- generation %}
-            {%- if effort != 'off' %}{{- safe(m.reasoning_content | default('', true)) + '<|think_end|>' }}{%- endif %}
-            {{- safe(m.content | default('', true)) }}
-            {%- for call in m.tool_calls | default([], true) %}
-                {{- '<|tool_call|>' + safe(call | tojson(ensure_ascii=False, separators=(',', ':'))) + '<|tool_call_end|>' }}
-            {%- endfor %}
-            {{- '<|im_end|>' }}
-        {%- endgeneration %}
+        {# Direct template callers may replay old traces whose original effort was never recorded. #}
+        {%- set level = m.reasoning_effort | default(none if m.reasoning_content else 'off') %}
+        {%- if level is not none and level not in ['off', 'low', 'medium', 'high'] %}{{- raise_exception('Invalid historical reasoning_effort') }}{%- endif %}
+        {%- if level == 'off' and m.reasoning_content %}{{- raise_exception('Historical off turn contains reasoning') }}{%- endif %}
+        {{- assistant_prefix(level) }}
+        {%- if m.trainable | default(true) %}
+            {%- generation %}{{- assistant_target(m, level) }}{%- endgeneration %}
+        {%- else %}
+            {{- assistant_target(m, level) }}
+        {%- endif %}
         {{- '\n' }}
     {%- else %}
         {{- raise_exception('Unknown agent message role') }}
     {%- endif %}
 {%- endfor %}
-{%- if add_generation_prompt %}{{- prefix }}{%- endif %}
+{%- if add_generation_prompt %}{{- assistant_prefix(effort) }}{%- endif %}

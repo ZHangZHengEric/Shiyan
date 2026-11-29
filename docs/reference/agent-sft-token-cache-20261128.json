@@ -1,0 +1,123 @@
+{
+  "training_code": "b227f3af6e34541f4359fa7b0b92826df9449692",
+  "training_checkout": "/gfs/zhangzheng/repos/Shiyan-sft-20261128",
+  "source": "/gfs/zhangzheng/shiyan/sft-ready-20gb-20261128",
+  "tokenizer": "/gfs/zhangzheng/shiyan/prepared/tokenizer-v1",
+  "tokenizer_json_sha256": "d78064363d244ac891ea543d759feffd0dcbcc8f4e3113c2ac0a155ba5433035",
+  "checks": {
+    "fields": [
+      "input_ids",
+      "attention_mask",
+      "labels"
+    ],
+    "role_counts_and_supervision": "every conversation checked against its source for system/user/assistant/tool declarations, calls, results, and supervised end markers",
+    "independent_token_roundtrip": "samples re-encoded and supervised target text compared in each nonempty shard",
+    "trainer_smoke": "one CPU update and evaluation using a cache of real bilingual samples, small model config"
+  },
+  "main": {
+    "root": "/gfs/zhangzheng/shiyan/sft-tokens-20gb-20261128",
+    "readback": {
+      "validation": {
+        "samples": 234,
+        "rows": 14894,
+        "32768": 14531,
+        "131072": 14889,
+        "262144": 14894,
+        "8192": 12858,
+        "2048": 10577
+      },
+      "train": {
+        "samples": 237,
+        "rows": 1473987,
+        "8192": 1260719,
+        "32768": 1430796,
+        "131072": 1472688,
+        "262144": 1473951,
+        "2048": 1041103
+      }
+    },
+    "train": {
+      "rows": 1473987,
+      "positions": 6887430421,
+      "supervised": 5420288510,
+      "over_256k": 36,
+      "bytes": 62023673560,
+      "identity": {
+        "format": "shiyan-agent-arrow-v1",
+        "tokenizer_sha256": "663a60c9d15124d2cb683cf5fc146a4a743dbaeb9ecbf3cf4b6d0179c6f1dcc6",
+        "encoder_sha256": "2f7160fb7f80dbba18a9d976d70cd99de0b41000fb8d1b5e161d16a8be4d7020"
+      },
+      "max_length": 10761348,
+      "shards": 79,
+      "manifest_sha256": "89e5c8059aa3e8f99f0564ea99909b78a837b733196c93dbbde56da7d1d5baf0"
+    },
+    "validation": {
+      "rows": 14894,
+      "positions": 63425959,
+      "supervised": 50296856,
+      "over_256k": 0,
+      "bytes": 571237816,
+      "identity": {
+        "format": "shiyan-agent-arrow-v1",
+        "tokenizer_sha256": "663a60c9d15124d2cb683cf5fc146a4a743dbaeb9ecbf3cf4b6d0179c6f1dcc6",
+        "encoder_sha256": "2f7160fb7f80dbba18a9d976d70cd99de0b41000fb8d1b5e161d16a8be4d7020"
+      },
+      "max_length": 172445,
+      "shards": 79,
+      "manifest_sha256": "e4ae1b911a5ffb26a215a5f4cae4f4da87a2d3776f7ad5c2cc1e0a9f1e9dd7b8"
+    }
+  },
+  "identity": {
+    "root": "/gfs/zhangzheng/shiyan/sft-identity-tokens-20261128",
+    "readback": {
+      "validation": {
+        "samples": 5,
+        "rows": 10,
+        "2048": 10,
+        "8192": 10,
+        "32768": 10,
+        "131072": 10,
+        "262144": 10
+      },
+      "train": {
+        "samples": 6,
+        "rows": 90,
+        "2048": 90,
+        "8192": 90,
+        "32768": 90,
+        "131072": 90,
+        "262144": 90
+      }
+    },
+    "train": {
+      "rows": 90,
+      "positions": 5421,
+      "supervised": 1410,
+      "over_256k": 0,
+      "bytes": 51480,
+      "identity": {
+        "format": "shiyan-agent-arrow-v1",
+        "tokenizer_sha256": "663a60c9d15124d2cb683cf5fc146a4a743dbaeb9ecbf3cf4b6d0179c6f1dcc6",
+        "encoder_sha256": "2f7160fb7f80dbba18a9d976d70cd99de0b41000fb8d1b5e161d16a8be4d7020"
+      },
+      "max_length": 127,
+      "shards": 2,
+      "manifest_sha256": "f2ccb32f95eb7754a8e73c03b6bb5318633544f17841401e226f429dbd9ee859"
+    },
+    "validation": {
+      "rows": 10,
+      "positions": 591,
+      "supervised": 134,
+      "over_256k": 0,
+      "bytes": 7056,
+      "identity": {
+        "format": "shiyan-agent-arrow-v1",
+        "tokenizer_sha256": "663a60c9d15124d2cb683cf5fc146a4a743dbaeb9ecbf3cf4b6d0179c6f1dcc6",
+        "encoder_sha256": "2f7160fb7f80dbba18a9d976d70cd99de0b41000fb8d1b5e161d16a8be4d7020"
+      },
+      "max_length": 75,
+      "shards": 2,
+      "manifest_sha256": "da5c83c6d1770abe60e72de0c16ca2e39ab0acdec4124c2531abb3ddc871b069"
+    }
+  }
+}

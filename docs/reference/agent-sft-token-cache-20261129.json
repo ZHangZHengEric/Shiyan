@@ -1,0 +1,295 @@
+{
+  "raw_path": "/gfs/zhangzheng/shiyan/sft-raw-20gb-20261129",
+  "ready_path": "/gfs/zhangzheng/shiyan/sft-ready-20gb-20261129",
+  "token_cache_path": "/gfs/zhangzheng/shiyan/sft-tokens-20gb-20261129",
+  "receipt_dir": "/gfs/zhangzheng/shiyan/runs/sft-rebuild-20gb-20261129",
+  "raw_languages": {
+    "zh": {
+      "bytes": 7000244978,
+      "rows": 1080227
+    },
+    "en": {
+      "bytes": 12896890245,
+      "rows": 456479
+    },
+    "und": {
+      "bytes": 103139494,
+      "rows": 11091
+    }
+  },
+  "sources": {
+    "dengxiaodi/deepseek-v4.1-flash-distill-zh-2k": {
+      "revisions": [
+        "c6f00b205a0571564a8952c0185ec7d2e04da2d4"
+      ],
+      "shards": 1,
+      "accepted": {
+        "zh_rows": 2000,
+        "zh_bytes": 22092249
+      }
+    },
+    "openbmb/UltraData-SFT-2605": {
+      "revisions": [
+        "affda6aca75e7cff78e73f93ad08d4c3b01f097c"
+      ],
+      "shards": 128,
+      "accepted": {
+        "zh_rows": 1023639,
+        "zh_bytes": 4173668941,
+        "en_rows": 226169,
+        "en_bytes": 2519680433,
+        "und_rows": 3689,
+        "und_bytes": 15380026
+      }
+    },
+    "openbmb/UltraData-SFT-Agent-2609": {
+      "revisions": [
+        "f684cc1a9f3e19f6f4929102cd9b06cc0b895b8a"
+      ],
+      "shards": 14,
+      "accepted": {
+        "en_rows": 125630,
+        "en_bytes": 6237301341,
+        "und_rows": 11,
+        "und_bytes": 397386,
+        "zh_rows": 5365,
+        "zh_bytes": 802800161
+      }
+    },
+    "stepfun-ai/Step-3.5-Flash-SFT": {
+      "revisions": [
+        "c994154a801557540c56af623f31b58c4770c652"
+      ],
+      "shards": 8,
+      "accepted": {
+        "en_rows": 104680,
+        "en_bytes": 4139908471,
+        "zh_rows": 25670,
+        "zh_bytes": 378583994,
+        "und_rows": 7391,
+        "und_bytes": 87362082
+      }
+    },
+    "nvidia/Nemotron-SFT-Multilingual-v1": {
+      "revisions": [
+        "22c86505762a7c595abee309d720084351c9f4ba"
+      ],
+      "shards": 1,
+      "accepted": {
+        "zh_rows": 23553,
+        "zh_bytes": 1623099633
+      }
+    }
+  },
+  "raw_shards": 80,
+  "raw_manifest_sha256": "3e4dd83c0cf26bf18d6f7a5e66e9eb2edfc3be0a2b843365695d94abe3ce1ac3",
+  "ready": {
+    "terminal_finish_without_result": 36950,
+    "rows": 1472570,
+    "bytes": 15161004804,
+    "calls": 725653,
+    "chat": 1391336,
+    "multi_user": 39949,
+    "multi_call_round": 74122,
+    "masked_assistant_turns": 241937,
+    "tool": 77431,
+    "declared_only": 3803
+  },
+  "ready_receipt_sha256": "f9010b587748f121269e9826840230d2eed4c926db93131f950b0f855cbcdfb3",
+  "rejected": {
+    "ambiguous_think_boundary": 400,
+    "identity_claim_assistant": 473,
+    "visible_analysis_marker": 1683,
+    "unparsed_tool_protocol": 11,
+    "unexpected_assistant": 17324,
+    "missing_final_answer": 21951,
+    "expected_object_parameter_schema": 954,
+    "invalid_parameter_schema": 100,
+    "duplicate_tool_name": 23,
+    "missing_parameter_schema": 8853,
+    "unmatched_or_empty_result": 14641,
+    "empty_assistant_target": 1,
+    "invalid_user": 836,
+    "arguments_outside_schema": 7595,
+    "undeclared_tool": 28,
+    "no_supervised_assistant": 7,
+    "identity_claim_system": 424,
+    "identity_question": 23
+  },
+  "identity": {
+    "train": 90,
+    "validation": 10
+  },
+  "cache": {
+    "train": {
+      "rows": 1457784,
+      "positions": 6459705510,
+      "supervised": 4737507709,
+      "over_256k": 35,
+      "bytes": 58172745000,
+      "context_2048": {
+        "en": {
+          "rows": 148673,
+          "assistant_tokens": 93541523,
+          "chat_rows": 145580,
+          "chat_assistant_tokens": 91974268,
+          "declared_only_rows": 2321,
+          "declared_only_assistant_tokens": 1237354,
+          "agent_rows": 772,
+          "agent_assistant_tokens": 329901,
+          "multi_user_rows": 1977,
+          "short_first_user_rows": 121,
+          "short_first_user_assistant_tokens": 131173
+        },
+        "und": {
+          "rows": 3286,
+          "assistant_tokens": 2883286,
+          "chat_rows": 3285,
+          "chat_assistant_tokens": 2882727,
+          "short_first_user_rows": 17,
+          "short_first_user_assistant_tokens": 23786,
+          "multi_user_rows": 134,
+          "declared_only_rows": 1,
+          "declared_only_assistant_tokens": 559
+        },
+        "zh": {
+          "rows": 903120,
+          "assistant_tokens": 511130843,
+          "chat_rows": 903103,
+          "chat_assistant_tokens": 511122412,
+          "short_first_user_rows": 122,
+          "short_first_user_assistant_tokens": 120372,
+          "agent_rows": 11,
+          "agent_assistant_tokens": 5215,
+          "multi_user_rows": 431,
+          "declared_only_rows": 6,
+          "declared_only_assistant_tokens": 3216
+        }
+      },
+      "identity": {
+        "format": "shiyan-agent-arrow-v1",
+        "tokenizer_sha256": "663a60c9d15124d2cb683cf5fc146a4a743dbaeb9ecbf3cf4b6d0179c6f1dcc6",
+        "encoder_sha256": "2f7160fb7f80dbba18a9d976d70cd99de0b41000fb8d1b5e161d16a8be4d7020"
+      },
+      "max_length": 10761348
+    },
+    "validation": {
+      "rows": 14786,
+      "positions": 59083878,
+      "supervised": 44085290,
+      "over_256k": 0,
+      "bytes": 532147480,
+      "context_2048": {
+        "en": {
+          "rows": 1554,
+          "assistant_tokens": 942744,
+          "chat_rows": 1531,
+          "chat_assistant_tokens": 931717,
+          "declared_only_rows": 18,
+          "declared_only_assistant_tokens": 8869,
+          "multi_user_rows": 20,
+          "agent_rows": 5,
+          "agent_assistant_tokens": 2158
+        },
+        "und": {
+          "rows": 32,
+          "assistant_tokens": 25934,
+          "chat_rows": 32,
+          "chat_assistant_tokens": 25934,
+          "multi_user_rows": 1
+        },
+        "zh": {
+          "rows": 9164,
+          "assistant_tokens": 5143122,
+          "chat_rows": 9163,
+          "chat_assistant_tokens": 5142741,
+          "multi_user_rows": 2,
+          "agent_rows": 1,
+          "agent_assistant_tokens": 381
+        }
+      },
+      "identity": {
+        "format": "shiyan-agent-arrow-v1",
+        "tokenizer_sha256": "663a60c9d15124d2cb683cf5fc146a4a743dbaeb9ecbf3cf4b6d0179c6f1dcc6",
+        "encoder_sha256": "2f7160fb7f80dbba18a9d976d70cd99de0b41000fb8d1b5e161d16a8be4d7020"
+      },
+      "max_length": 172445
+    }
+  },
+  "verification": {
+    "all_file_checks": 164,
+    "profiles": {
+      "train": {
+        "en": {
+          "rows": 381820,
+          "2k_rows": 148673,
+          "positions": 3929434351,
+          "supervised": 2474195924
+        },
+        "und": {
+          "rows": 10956,
+          "2k_rows": 3286,
+          "positions": 75155067,
+          "supervised": 67013124
+        },
+        "zh": {
+          "rows": 1065008,
+          "2k_rows": 903120,
+          "positions": 2455116092,
+          "supervised": 2196298661,
+          "2k_greeting_first_rows": 14,
+          "2k_greeting_first_assistant_tokens": 16184
+        }
+      },
+      "validation": {
+        "en": {
+          "rows": 3883,
+          "2k_rows": 1554,
+          "positions": 35533429,
+          "supervised": 22945913
+        },
+        "und": {
+          "2k_rows": 32,
+          "rows": 109,
+          "positions": 748275,
+          "supervised": 668210
+        },
+        "zh": {
+          "rows": 10794,
+          "2k_rows": 9164,
+          "positions": 22802174,
+          "supervised": 20471167
+        }
+      }
+    },
+    "loader": {
+      "train": {
+        "2048": 1055079,
+        "262144": 1457749
+      },
+      "validation": {
+        "2048": 10750,
+        "262144": 14786
+      },
+      "cpu_validation_forward_loss": 2.3596503734588623
+    },
+    "manifests": {
+      "train": "cdc41dee932cd693af600fc1213ff4d3e99784d273e02f1a1f3d5e21e24bb12f",
+      "validation": "2fb38b1c33c4136715694592979861e564ad14593867189d42b07f6b7eb135bf"
+    }
+  },
+  "independent_session_readbacks": 486,
+  "previews": {
+    "reviewed": 241,
+    "fits_context": 159,
+    "off": 67,
+    "low": 84,
+    "medium": 60,
+    "high": 30
+  },
+  "retired": {
+    "sft-raw-20gb-20261128": 20000131527,
+    "sft-ready-20gb-20261128": 16427565946,
+    "sft-tokens-20gb-20261128": 62595020847
+  }
+}

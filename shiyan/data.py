@@ -9,8 +9,8 @@ from pathlib import Path
 import numpy as np
 from datasets import Dataset, Features, Sequence, Value, load_dataset
 
-from shiyan.agent import AGENT_TEMPLATE, training_effort
-from shiyan.chat import extraction_conversation
+from shiyan.sft import SessionTooLong, sft_example
+from shiyan.sft_cache import load_sft_cache
 from shiyan.tokenizer import read_documents
 
 FEATURES = Features({
@@ -164,36 +164,6 @@ class PackedTokenDataset:
         return {"input_ids": ids, "attention_mask": np.ones_like(ids), "labels": labels}
 
 
-class SessionTooLong(ValueError):
-    pass
-
-
-def sft_example(row: dict, tokenizer, length: int, sft_format="extraction") -> dict:
-    options = {}
-    if sft_format == "agent":
-        messages, tools = row["messages"], row["tools"]
-        turns = sum(m["role"] == "assistant" for m in messages)
-        if not turns:
-            raise ValueError("expected at least one assistant target")
-        options = {"chat_template": AGENT_TEMPLATE, "reasoning_effort": training_effort(row, tokenizer)}
-    else:
-        messages, tools = extraction_conversation(row)
-        turns = len(row["turns"])
-    encoded = tokenizer.apply_chat_template(
-        messages, tools=tools, return_dict=True, return_assistant_tokens_mask=True, **options,
-    )
-    ids = encoded["input_ids"]
-    if len(ids) > length:
-        raise SessionTooLong(f"session requires {len(ids)} tokens, limit is {length}")
-    labels = [token if trained else -100 for token, trained in zip(
-        ids, encoded["assistant_masks"], strict=True,
-    )]
-    turn_end_id = tokenizer.convert_tokens_to_ids("<|im_end|>")
-    if labels.count(turn_end_id) != turns:
-        raise ValueError("chat template must supervise the end of every assistant turn")
-    return _example(ids, labels)
-
-
 def _encode_sft_rows(batch, indices, *, path, tokenizer, length, sft_format):
     columns = {name: [] for name in FEATURES}
     for line, index in zip(batch["text"], indices):
@@ -237,6 +207,8 @@ def build_dataset(path: str, stage: str, tokenizer, length: int, sft_format="ext
     if sft_format == "agent" and Path(path).is_dir():
         if (Path(path) / "train").is_dir() and (Path(path) / "validation").is_dir():
             raise ValueError("select either the train/ or validation/ split directory")
+        if (Path(path) / "sft-cache.json").is_file():
+            return load_sft_cache(Path(path), tokenizer, length)
         data_files = [str(p) for p in sorted(Path(path).rglob("*.jsonl"))]
         if not data_files:
             raise ValueError(f"No JSONL shards in {path}")

@@ -3,9 +3,9 @@ import unittest
 import torch
 import torch.nn.functional as F
 
-from shiyan2 import Shiyan2Config, Shiyan2ForCausalLM
-from shiyan2.model import window_attention
-from shiyan2.readout import select_positions
+from shiyan2.final_readout import Shiyan2Config, Shiyan2ForCausalLM
+from shiyan2.final_readout import window_attention
+from shiyan2.readout import EvidenceAttention, select_positions
 
 
 class ModelTests(unittest.TestCase):
@@ -29,7 +29,23 @@ class ModelTests(unittest.TestCase):
         torch.testing.assert_close(self.model(ids).logits[:, :151], sparse[:, :151])
         full = self.model(self.ids, full_readout=True).logits
         torch.testing.assert_close(full[:, :128], sparse[:, :128])
-        self.assertGreater((full[:, 200:] - sparse[:, 200:]).abs().max().item(), 1e-5)
+
+
+    @torch.no_grad()
+    def test_long_readout_excludes_unselected_evidence(self):
+        # Tied scores pick blocks 1–4. Only block 5 has nonzero V.
+        read = EvidenceAttention(32, heads=8, mode="top4")
+        read.q.weight.zero_()
+        read.kv.weight.zero_()
+        read.kv.weight[read.dim, 0] = 1
+        read.out.weight.copy_(torch.eye(32))
+        evidence = torch.zeros(1, 240, 32)
+        evidence[:, 64:80, 0] = 1
+        hidden = torch.zeros_like(evidence)
+        sparse, _ = read(hidden, evidence, None, full=False, use_cache=False)
+        dense, _ = read(hidden, evidence, None, full=True, use_cache=False)
+        self.assertEqual(sparse[0, -1, 0].item(), 0)
+        self.assertAlmostEqual(dense[0, -1, 0].item(), 16 / 240, places=6)
 
     @torch.no_grad()
     def test_cached_chunks_match_full_sequence(self):
@@ -41,15 +57,16 @@ class ModelTests(unittest.TestCase):
                 out = self.model(self.ids[:, start:stop], past=past, use_cache=True, full_readout=full_readout)
                 torch.testing.assert_close(out.logits, expected[:, start:stop], rtol=2e-4, atol=2e-6)
                 past = out.cache
-                for stack in (past.encoder, past.decoder):
-                    self.assertEqual(len(stack), 3)
-                    for k, v in stack:
-                        self.assertEqual(k.shape, (2, 4, min(stop, 63), 4))
-                        self.assertEqual(v.shape, k.shape)
+                self.assertEqual(len(past.units), 6)
+                for unit in past.units:
+                    k, v = unit.local
+                    self.assertEqual(k.shape, (2, 4, min(stop, 63), 4))
+                    self.assertEqual(v.shape, k.shape)
+                    if stop < 16:
+                        self.assertIsNone(unit.block)
+                    else:
+                        self.assertEqual(unit.block[0].shape, (2, 2, stop // 16, 4))
                 self.assertEqual(past.evidence.block_keys.size(1), stop // 16)
-                self.assertEqual(len(past.blocks), 6 if stop >= 16 else 0)
-                if past.blocks:
-                    self.assertEqual(past.blocks[0][0].size(2), stop // 16)
                 start = stop
 
     def test_router_selects_scored_blocks_deduplicates_and_masks(self):
@@ -57,7 +74,7 @@ class ModelTests(unittest.TestCase):
         positions = torch.tensor([128, 130, 191, 207])
         q = torch.ones(1, len(positions), 8, 4)
         blocks = torch.arange(16, dtype=torch.float32)[None, :, None].expand(1, -1, 4)
-        ids, valid = select_positions(q, blocks, positions)
+        ids, valid = select_positions(q, blocks, positions, mode="top4")
         for i, pos in enumerate(positions.tolist()):
             recent = pos + 1 - 64
             last_old_block = (recent - 1) // 16
@@ -79,12 +96,38 @@ class ModelTests(unittest.TestCase):
             actual = window_attention(q[:, :, offset:], k[:, :, left:], v[:, :, left:])
             torch.testing.assert_close(actual, expected)
 
-    def test_block_context_visibility(self):
-        x = torch.randn(1, 33, 32)
-        contexts, _, _ = self.model.block_context(x, 0, None, False)
-        self.assertTrue((contexts[:, :15] == 0).all())
-        torch.testing.assert_close(contexts[:, 15:31], contexts[:, 15:16].expand(-1, 16, -1))
-        self.assertFalse(torch.equal(contexts[:, 15], contexts[:, 31]))
+    @torch.no_grad()
+    def test_unit_execution_order_and_context_reuse(self):
+        events = []
+        handles = []
+        def record(name):
+            return lambda *_: events.append(name)
+        for i, unit in enumerate(self.model.units):
+            for name in ("local", "block"):
+                handles.append(getattr(unit, name).register_forward_hook(record((i, name))))
+        handles.append(self.model.readout.register_forward_hook(record("readout")))
+        try:
+            history = None
+            start = 0
+            for stop in (15, 16, 31, 32, 33):
+                events.clear()
+                cache = self.model(self.ids[:, start:stop], past=history, use_cache=True).cache
+                expected = []
+                boundary = stop % 16 == 0
+                for i, unit in enumerate(cache.units):
+                    expected.append((i, "local"))
+                    if boundary:
+                        expected.append((i, "block"))
+                        self.assertGreater(unit.context.abs().max().item(), 0)
+                    elif history is None:
+                        self.assertTrue((unit.context == 0).all())
+                    else:
+                        self.assertIs(unit.context, history.units[i].context)
+                self.assertEqual(events, [*expected, "readout"])
+                start, history = stop, cache
+        finally:
+            for handle in handles:
+                handle.remove()
 
     def test_next_token_loss_and_gradients(self):
         ids = self.ids
@@ -97,7 +140,7 @@ class ModelTests(unittest.TestCase):
         for name, p in self.model.named_parameters():
             self.assertIsNotNone(p.grad, name)
             self.assertTrue(torch.isfinite(p.grad).all(), name)
-        for layer in (self.model.blocks[-1].out, self.model.readout.kv):
+        for layer in (self.model.units[-1].block.out, self.model.readout.kv):
             self.assertGreater(layer.weight.grad.abs().sum().item(), 0)
         self.assertEqual(self.model(ids[:, :1], labels=labels[:, :1]).loss.item(), 0)
         with self.assertRaises(ValueError):

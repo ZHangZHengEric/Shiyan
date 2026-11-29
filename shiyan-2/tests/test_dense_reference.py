@@ -5,7 +5,7 @@ import unittest
 import torch
 import torch.nn.functional as F
 
-from shiyan2 import Shiyan2Config, Shiyan2ForCausalLM
+from shiyan2.final_readout import Shiyan2Config, Shiyan2ForCausalLM
 
 
 def rotary(x):
@@ -38,18 +38,17 @@ def dense_layer(layer, x, window=None):
 
 
 def dense_reference(model, ids):
-    encoded = model.embedding(ids)
-    for layer in model.encoder:
-        encoded = dense_layer(layer, encoded, window=64)
-    # Each completed block becomes visible starting at its own last token.
-    summaries = encoded[:, 15::16]
-    for layer in model.blocks:
-        summaries = dense_layer(layer, summaries)
-    zero = torch.zeros_like(encoded[:, :1])
-    context = torch.cat([zero.expand(-1, 15, -1), summaries.repeat_interleave(16, dim=1)], dim=1)
-    hidden = encoded + context[:, :ids.size(1)]
-    for layer in model.decoder:
-        hidden = dense_layer(layer, hidden, window=64)
+    hidden = model.embedding(ids)
+    for i, unit in enumerate(model.units):
+        local = dense_layer(unit.local, hidden, window=64)
+        if i == 0:
+            encoded = local
+        zero = torch.zeros_like(local[:, :1])
+        context = zero.expand(-1, 15, -1)
+        if ids.size(1) >= 16:
+            summaries = dense_layer(unit.block, local[:, 15::16])
+            context = torch.cat([context, summaries.repeat_interleave(16, dim=1)], dim=1)
+        hidden = local + context[:, :ids.size(1)]
 
     read = model.readout
     q = read.q_norm(read.q(read.norm(hidden)).unflatten(-1, (8, read.dim)))
@@ -69,7 +68,23 @@ def dense_reference(model, ids):
             means = torch.stack([k[:, j:j + 16].mean(1) for j in starts], dim=1)
             scores = (means * q[:, t].mean(1)[:, None]).sum(-1)
             for b, row in enumerate(scores.tolist()):
-                for j in sorted(range(len(row)), key=row.__getitem__, reverse=True)[:4]:
+                candidates = list(range(len(row)))
+                if model.config.readout_mode == "top4":
+                    chosen = sorted(candidates, key=row.__getitem__, reverse=True)[:4]
+                else:
+                    regions = [candidates[j:j+16] for j in range(0, len(row), 16)]
+                    regions.sort(key=lambda group: sum(row[j] for j in group) / len(group), reverse=True)
+                    ids_in_regions = sorted(j for group in regions[:4] for j in group)
+                    ranked = sorted(ids_in_regions, key=row.__getitem__, reverse=True)
+                    probs = torch.tensor([row[j] for j in ranked]).double().softmax(0)
+                    chosen = []
+                    mass = 0.0
+                    for j, prob in zip(ranked[:32], probs):
+                        chosen.append(j)
+                        mass += prob.item()
+                        if mass >= model.config.readout_p:
+                            break
+                for j in chosen:
                     allowed[b, t, starts[j]:starts[j] + 16] = True
     hidden = hidden + read.out(attend(q, k.unsqueeze(2), v.unsqueeze(2), allowed))
     return F.linear(model.final_norm(hidden), model.embedding.weight)

@@ -36,28 +36,6 @@
       "over_window": 0
     },
     {
-      "path": "train/hf-qa/CMRC2018.jsonl",
-      "rows": 9978,
-      "sha256": "0a43762da49546f40345d27c8adb5358fa2cc1fb531ad1216f31a29771a5d1e9",
-      "tokens": 4595658,
-      "supervised_tokens": 161541,
-      "median_tokens": 422,
-      "p95_tokens": 760,
-      "max_tokens": 1044,
-      "over_window": 0
-    },
-    {
-      "path": "train/hf-qa/OASST1.jsonl",
-      "rows": 1825,
-      "sha256": "b70e21d4663133c18981416e56fdc7ace18e5b1125b74b408155bd3abcdd330a",
-      "tokens": 942869,
-      "supervised_tokens": 803803,
-      "median_tokens": 424,
-      "p95_tokens": 1189,
-      "max_tokens": 6138,
-      "over_window": 0
-    },
-    {
       "path": "train/zh-agent/CrossWOZ.jsonl",
       "rows": 4907,
       "sha256": "980e97ceeca36d0f92d6ca8367f61e1de928b23d79e8af151297ff78046ba1e1",
@@ -99,28 +77,6 @@
       "median_tokens": 2085,
       "p95_tokens": 3271,
       "max_tokens": 3271,
-      "over_window": 0
-    },
-    {
-      "path": "validation/hf-qa/CMRC2018.jsonl",
-      "rows": 125,
-      "sha256": "7e3fe84af74d451aaa3ebdd4b7c09b18bafcf7083f594603980fa4081387ace5",
-      "tokens": 56716,
-      "supervised_tokens": 1625,
-      "median_tokens": 422,
-      "p95_tokens": 766,
-      "max_tokens": 931,
-      "over_window": 0
-    },
-    {
-      "path": "validation/hf-qa/OASST1.jsonl",
-      "rows": 21,
-      "sha256": "8e636fcdf10cce8e6804401a96dee094f0b4b82bdd8ef2a8e10d3019bd708297",
-      "tokens": 8784,
-      "supervised_tokens": 7393,
-      "median_tokens": 433,
-      "p95_tokens": 794,
-      "max_tokens": 1217,
       "over_window": 0
     },
     {

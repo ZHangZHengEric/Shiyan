@@ -6,6 +6,7 @@
 | --- | --- | --- |
 | 分词器 | [train_tokenizer.sh](train_tokenizer.sh)、[audit_tokenizer.py](audit_tokenizer.py) | [tokenizer.py](../shiyan/tokenizer.py) 训练并导出词表；审计脚本按语言和样本统计分词效果 |
 | 预训练 | [pretrain.sh](pretrain.sh)、[双卡配置](pretrain_20ep.sh)、[四卡续训配置](pretrain_full_4gpu.sh) | 共用 [train.py](../shiyan/train.py)、[模型配置](../configs/model-44m.json)；[data.py](../shiyan/data.py) 处理 token 打包和标签掩码 |
+| Shiyan-2 首轮预训练 | [2K 启动脚本](../shiyan-2/pretrain.sh) | [训练与断点恢复](../shiyan-2/README.md#首轮-2k-预训练)，复用现有 packed 数据与 tokenizer |
 | 抽取 SFT | [sft.sh](sft.sh) | [chat.py](../shiyan/chat.py) 构造消息与工具定义，[chat_template.jinja](../shiyan/chat_template.jinja) 确定序列格式 |
 | 推理 | [serve_vllm.sh](serve_vllm.sh)、[bench_inference.py](bench_inference.py) | [部署与复测步骤](../docs/guides/inference.md) |
 
