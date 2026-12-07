@@ -1,0 +1,13 @@
+{
+  "patch_size": 16,
+  "width": 256,
+  "heads": 8,
+  "image_layers": 3,
+  "text_layers": 3,
+  "fusion_layers": 6,
+  "plane_channels": 48,
+  "architecture": "shared",
+  "condition_reads": 3,
+  "plane_upsampling": "resize_conv",
+  "local_image_channels": 24
+}

@@ -1,0 +1,20 @@
+{
+  "cases": [
+    {
+      "inputs": 1,
+      "triangles": 644592,
+      "closed": true,
+      "texture_size": 256,
+      "embedded_base_color_and_metallic_roughness": true,
+      "sha256": "775c133e7b2f94b8b082fbda17a2a9d03682c2c9f86b5558dd1174f374d07ee0"
+    },
+    {
+      "inputs": 8,
+      "triangles": 645168,
+      "closed": true,
+      "texture_size": 256,
+      "embedded_base_color_and_metallic_roughness": true,
+      "sha256": "f4dd5254b5909831a245f66309082e81951bab9985651068fed667dc898b04c9"
+    }
+  ]
+}

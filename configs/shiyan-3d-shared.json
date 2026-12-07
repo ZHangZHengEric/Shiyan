@@ -1,0 +1,5 @@
+{
+  "architecture": "shared",
+  "fusion_layers": 16,
+  "condition_reads": 4
+}

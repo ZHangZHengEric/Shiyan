@@ -1,0 +1,45 @@
+{
+  "schema_version": 1,
+  "name": "shiyan-3d-frozen-1100",
+  "architecture": {
+    "image_inputs": [1, 8],
+    "image_backbone": "Pooled RGB encoder and frozen DINOv2 patch features",
+    "image_projection_width": 1024,
+    "image_latent_side": 8,
+    "shape_basis_rank": 896,
+    "patch_depth": 2,
+    "fine_photo_ray_context": true,
+    "geometry_field_side": 128,
+    "mesh_head": "learned-tetrahedra",
+    "geometry_parameter_count": 42425464,
+    "material_channels": 7
+  },
+  "export": {
+    "resolution": 256,
+    "texture_size": 256,
+    "atlas_face_group_size": 16000
+  },
+  "artifacts": {
+    "geometry": {
+      "path": "shape-diverse1100-data-pair96/photo-background-negative-pair12/background/model.pt",
+      "sha256": "6f8e0e6c7e4d9ef751d36145edcc7f47852183774a61b69bc475adc838cfbfff"
+    },
+    "appearance": {
+      "path": "appearance-expanded1000/model.pt",
+      "sha256": "496984e4dd3e0df35da9e967c7dd4328cddd52acf3b2083b18b9b32862d2ba08"
+    },
+    "single_view_calibration": {
+      "path": "appearance-expanded1000/calibration-one.pt",
+      "sha256": "8617884e8a60aeded6b5549358cd57b79107058716f23e2dfd4f4865249004ef"
+    },
+    "multiview_calibration": {
+      "path": "appearance-expanded1000/calibration-eight.pt",
+      "sha256": "6e2d286490f9c3df2792daab7919b7a15a9281bc96ad01b1c35c13aa76d019b5"
+    }
+  },
+  "overfit_reference": {
+    "path": "shape-overfit50-native16-fish-world-amplitude-256/amplitude/model.pt",
+    "sha256": "4bca427bc8a4f2fe14ffe59cfb5bc696fa388b1fd433daefd52471fd7908bded"
+  },
+  "training_manifest_sha256": "cc62731acc210551c8a162813e39aa058a4c90536e2e9750352183a21cedfce6"
+}

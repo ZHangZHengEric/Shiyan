@@ -41,6 +41,9 @@
 
 Shiyan-2 的默认参考实现有 **44,522,764 个参数**。六层结构完全相同，权重独立。每层用当前查询查看 256-token 大块摘要，按需展开 16-token 小块，再读选中的原文和最近 64 个 token。门控在预训练中学习，推理时可以展开任意数量的可见旧块。目标上下文为 **256K（262,144 个 token）**。[架构、门控训练与验证](shiyan-2/README.md)
 
+## Shiyan 3D
+`shiyan-3d` 支持图片、文字和图文组合输入，输出带 PBR 材质的 GLB 或带顶点基础色的 OBJ。 [模型、数据准备和复现指南](docs/shiyan-3d.md) · [冻结基线与实验归档](experiments/shiyan-3d-scale/BASELINE.md)
+
 ## 许可
 
 本仓库的原创代码与教学文档采用 [MIT 许可证](LICENSE)。第三方语料按各数据源的许可和使用条款获取与使用。模型权重的许可将在权重发布时列明。[主语料清单](docs/pretraining-sources.tsv) · [补充语料清单](docs/pretraining-supplements.tsv)

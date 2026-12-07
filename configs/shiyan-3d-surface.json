@@ -1,0 +1,6 @@
+{
+  "architecture": "shared",
+  "plane_tokens": 16,
+  "fusion_layers": 8,
+  "condition_reads": 4
+}

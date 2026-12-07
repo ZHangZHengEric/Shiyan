@@ -1,0 +1,11 @@
+{
+  "patch_size": 16,
+  "width": 192,
+  "heads": 6,
+  "image_layers": 2,
+  "text_layers": 2,
+  "fusion_layers": 4,
+  "plane_channels": 32,
+  "plane_upsampling": "resize_conv",
+  "view_shape_points": 8192
+}
