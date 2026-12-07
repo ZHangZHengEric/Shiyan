@@ -1,8 +1,14 @@
 # 拾言 Shiyan
 
-**从零训练小参数语言模型，研究有限的参数该花在哪里。** 拾言从一个可复现的中文结构化抽取任务出发，公开模型配置、数据制备方法、训练代码和推理测量条件。第一代 Shiyan 是 44.58M 参数的实验基线；Shiyan-2 探索同一参数预算下，面向对话、工具调用和纯抽取的共享底座。
+拾言从一个可复现的中文结构化抽取任务出发，公开模型配置、数据制备方法、训练代码和推理测量条件。仓库同时维护语言模型和 3D 重建实验。
 
-[模型原理](docs/tutorials/parameter-budget.md) · [预训练复现](docs/experiments/pretraining-30m.md) · [部署与测速](docs/guides/inference.md) · [Shiyan-2 设计](shiyan-2/README.md) · [MIT 许可](LICENSE)
+| 模型 | 研究方向 |
+| --- | --- |
+| [Shiyan](model/shiyan/) | 44.58M 参数的中文结构化抽取基线 |
+| [Shiyan-2](model/shiyan-2/) | 面向对话、工具调用与结构化抽取的共享底座 |
+| [Shiyan 3D](model/shiyan-3d/) | 从图片重建带颜色和材质的 3D 网格 |
+
+[模型原理](docs/tutorials/parameter-budget.md) · [预训练复现](docs/experiments/pretraining-30m.md) · [部署与测速](docs/guides/inference.md) · [MIT 许可](LICENSE)
 
 ![Shiyan 基线的 12 层注意力布局。每组三层局部滑窗接一层全局注意力，共重复三组。](docs/assets/shiyan-baseline.svg)
 
@@ -37,12 +43,13 @@
 
 两项推理记录均使用预训练 `checkpoint-2500`，单并发，每种长度预热后测 5 次取中位数。服务器计入本机 HTTP 流式传输，Mac 计至进程内回调。抽取质量需另外用快照完全正确率、字段归属错误率和跨轮误改率评估。基线模型权重待发布。
 
-## 下一代底座
+## Shiyan-2
 
-Shiyan-2 的默认参考实现有 **44,522,764 个参数**。六层结构完全相同，权重独立。每层用当前查询查看 256-token 大块摘要，按需展开 16-token 小块，再读选中的原文和最近 64 个 token。门控在预训练中学习，推理时可以展开任意数量的可见旧块。目标上下文为 **256K（262,144 个 token）**。[架构、门控训练与验证](shiyan-2/README.md)
+Shiyan-2 的默认参考实现有 **44,522,764 个参数**。六层结构完全相同，权重独立。每层用当前查询查看 256-token 大块摘要，按需展开 16-token 小块，再读选中的原文和最近 64 个 token。门控在预训练中学习，推理时可以展开任意数量的可见旧块。目标上下文为 **256K（262,144 个 token）**。[架构、门控训练与验证](model/shiyan-2/README.md)
 
 ## Shiyan 3D
-`shiyan-3d` 支持图片、文字和图文组合输入，输出带 PBR 材质的 GLB 或带顶点基础色的 OBJ。 [模型、数据准备和复现指南](docs/shiyan-3d.md) · [冻结基线与实验归档](experiments/shiyan-3d-scale/BASELINE.md)
+
+冻结基线接收同一物体的 1–8 张照片，输出带 PBR 贴图的 GLB 或带顶点基础色的 OBJ。[模型入口、数据准备与实验归档](model/shiyan-3d/)
 
 ## 许可
 

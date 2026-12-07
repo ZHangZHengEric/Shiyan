@@ -1,13 +1,13 @@
 # 代码与命令入口
 
-从仓库根目录执行以下入口。训练环境和数据格式见[训练指南](../docs/guides/training.md)。Shell 脚本负责选择运行配置，模型和训练逻辑位于 Python 包 [shiyan/](../shiyan/)。
+从仓库根目录执行以下入口。训练环境和数据格式见[训练指南](../docs/guides/training.md)。Shell 脚本负责选择运行配置，模型和训练逻辑位于 Python 包 [shiyan/](../model/shiyan/)。
 
 | 工作阶段 | 入口 | 对应实现或产物 |
 | --- | --- | --- |
-| 分词器 | [train_tokenizer.sh](train_tokenizer.sh)、[audit_tokenizer.py](audit_tokenizer.py) | [tokenizer.py](../shiyan/tokenizer.py) 训练并导出词表；审计脚本按语言和样本统计分词效果 |
-| 预训练 | [pretrain.sh](pretrain.sh)、[双卡配置](pretrain_20ep.sh)、[四卡续训配置](pretrain_full_4gpu.sh) | 共用 [train.py](../shiyan/train.py)、[模型配置](../configs/model-44m.json)；[data.py](../shiyan/data.py) 处理 token 打包和标签掩码 |
-| Shiyan-2 首轮预训练 | [2K 启动脚本](../shiyan-2/pretrain.sh) | [训练与断点恢复](../shiyan-2/README.md#首轮-2k-预训练)，复用现有 packed 数据与 tokenizer |
-| 抽取 SFT | [sft.sh](sft.sh) | [chat.py](../shiyan/chat.py) 构造消息与工具定义，[chat_template.jinja](../shiyan/chat_template.jinja) 确定序列格式 |
+| 分词器 | [train_tokenizer.sh](train_tokenizer.sh)、[audit_tokenizer.py](audit_tokenizer.py) | [tokenizer.py](../model/shiyan/tokenizer.py) 训练并导出词表；审计脚本按语言和样本统计分词效果 |
+| 预训练 | [pretrain.sh](pretrain.sh)、[双卡配置](pretrain_20ep.sh)、[四卡续训配置](pretrain_full_4gpu.sh) | 共用 [train.py](../model/shiyan/train.py)、[模型配置](../configs/model-44m.json)；[data.py](../model/shiyan/data.py) 处理 token 打包和标签掩码 |
+| Shiyan-2 首轮预训练 | [2K 启动脚本](../model/shiyan-2/pretrain.sh) | [训练与断点恢复](../model/shiyan-2/README.md#首轮-2k-预训练)，复用现有 packed 数据与 tokenizer |
+| 抽取 SFT | [sft.sh](sft.sh) | [chat.py](../model/shiyan/chat.py) 构造消息与工具定义，[chat_template.jinja](../model/shiyan/chat_template.jinja) 确定序列格式 |
 | 推理 | [serve_vllm.sh](serve_vllm.sh)、[bench_inference.py](bench_inference.py) | [部署与复测步骤](../docs/guides/inference.md) |
 
 ## 语料制备顺序

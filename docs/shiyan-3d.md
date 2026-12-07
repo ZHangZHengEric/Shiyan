@@ -98,10 +98,10 @@ PYTHONPATH="$PWD" python experiments/shiyan-3d-scale/reconstruct_frozen.py \
 
 | 模块 | 职责 |
 | --- | --- |
-| [model.py](../shiyan/three_d/model.py) | 编码图片和文字，生成 triplane，查询几何和材质 |
-| [assets.py](../shiyan/three_d/assets.py) · [data.py](../shiyan/three_d/data.py) | 读取 GLB，渲染和采样，构建训练与验证数据 |
-| [train.py](../shiyan/three_d/train.py) · [checkpoint.py](../shiyan/three_d/checkpoint.py) | 训练、按输入模式验证、保存和恢复检查点 |
-| [inference.py](../shiyan/three_d/inference.py) · [export.py](../shiyan/three_d/export.py) | 加载模型、提取网格、烘焙材质并打包 GLB |
+| [model.py](../model/shiyan-3d/three_d/model.py) | 编码图片和文字，生成 triplane，查询几何和材质 |
+| [assets.py](../model/shiyan-3d/three_d/assets.py) · [data.py](../model/shiyan-3d/three_d/data.py) | 读取 GLB，渲染和采样，构建训练与验证数据 |
+| [train.py](../model/shiyan-3d/three_d/train.py) · [checkpoint.py](../model/shiyan-3d/three_d/checkpoint.py) | 训练、按输入模式验证、保存和恢复检查点 |
+| [inference.py](../model/shiyan-3d/three_d/inference.py) · [export.py](../model/shiyan-3d/three_d/export.py) | 加载模型、提取网格、烘焙材质并打包 GLB |
 
 ## 默认配置
 

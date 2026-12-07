@@ -41,6 +41,7 @@ shiyan-train = "shiyan.train:main"
 shiyan-3d = "shiyan.three_d.__main__:main"
 
 [tool.setuptools.packages.find]
+where = ["model"]
 include = ["shiyan", "shiyan.*"]
 
 [tool.setuptools.package-data]

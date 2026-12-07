@@ -7,10 +7,10 @@ Shiyan-2 面向小参数对话、工具调用和纯抽取。目标上下文为 2
 训练样本长度为 **2,048**，模型配置保留 262,144 的上下文上限。使用项目训练环境，从仓库根目录运行。下例中的 `PACKED_ROOT` 包含已切分的 `train/` 与 `validation/`，`TOKENIZER_DIR` 指向生成该缓存的分词器，`RUN_DIR` 是本次训练的输出目录。启动前用 `CUDA_VISIBLE_DEVICES` 选择分配给本次训练的卡。
 
 ```bash
-bash shiyan-2/pretrain.sh "$PACKED_ROOT" "$TOKENIZER_DIR" "$RUN_DIR"
+bash model/shiyan-2/pretrain.sh "$PACKED_ROOT" "$TOKENIZER_DIR" "$RUN_DIR"
 
 # 中断后，从最近的 checkpoint 接着训练
-bash shiyan-2/pretrain.sh "$PACKED_ROOT" "$TOKENIZER_DIR" "$RUN_DIR" --resume_from_checkpoint latest
+bash model/shiyan-2/pretrain.sh "$PACKED_ROOT" "$TOKENIZER_DIR" "$RUN_DIR" --resume_from_checkpoint latest
 ```
 
 默认单卡 BF16、每卡微批量 1、累积 8 次，即每次优化更新每卡处理 16,384 个 token。首次从随机权重开始。启动脚本默认训练一轮，每 500 步验证和保存，保留最近 3 个 checkpoint；末尾可追加 Trainer 参数覆盖这些设置。多卡启动时将 `NPROC_PER_NODE` 设为已分配的可见卡数。首次检查数据时可在新的输出目录追加 `--max_steps 2 --gradient_accumulation_steps 1 --eval_steps 1 --max_eval_samples 1 --save_steps 1`。

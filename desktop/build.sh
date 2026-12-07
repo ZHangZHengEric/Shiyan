@@ -23,6 +23,6 @@ xcrun swiftc -swift-version 5 -O -module-cache-path "$here/build/module-cache" \
 cp Info.plist "$app/Contents/"
 cp runtime/worker.py ShiyanLab.icns "$resources/"
 mkdir -p "$resources/shiyan"
-cp ../shiyan/{__init__.py,agent.py,tokenizer.py,chat.py,sft_protocol.py,agent_chat_template.jinja} "$resources/shiyan/"
+cp ../model/shiyan/{__init__.py,agent.py,tokenizer.py,chat.py,sft_protocol.py,agent_chat_template.jinja} "$resources/shiyan/"
 codesign --force --sign - "$app"
 printf '%s\n' "$app"

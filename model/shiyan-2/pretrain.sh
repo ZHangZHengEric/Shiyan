@@ -2,7 +2,7 @@
 set -euo pipefail
 
 if (( $# < 3 )); then
-  echo "Usage: bash shiyan-2/pretrain.sh PACKED_ROOT TOKENIZER_DIR OUTPUT_DIR [TRAINER_ARGS...]" >&2
+  echo "Usage: bash model/shiyan-2/pretrain.sh PACKED_ROOT TOKENIZER_DIR OUTPUT_DIR [TRAINER_ARGS...]" >&2
   exit 2
 fi
 data=$1

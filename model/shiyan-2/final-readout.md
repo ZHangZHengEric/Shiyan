@@ -52,7 +52,7 @@ python -m unittest discover -s tests -v
 
 输入为无填充的等长 token ID 序列，当前默认配置下每条序列连同缓存最多 2,048 个位置。模型在内部将 labels 错开一位，支持用 `-100` 忽略目标位置。每个局部层缓存最近至多 63 个位置的 K/V，当前输入提供自己的 K/V。每个单元还单独缓存自己的块间 K/V 和最近完整块的上下文。六个单元共用一套末端原文 K/V 和路由键。每次向同一批序列追加新 token，将上一次返回的缓存传给 `past`。使用 `full_readout=True` 可以用同一组权重对照末端全量读取。
 
-参考实现用 PyTorch 算子选块，收集候选 K/V 后再算细粒度 attention。两条后训练路线可接同一个下一 token 预测头。当前验证覆盖模型前向、反向和增量推理。稠密参考结果、默认尺寸计算预算与本机计时见[数学一致性与 CPU 推理对照](../docs/experiments/shiyan2-correctness-efficiency.md)。
+参考实现用 PyTorch 算子选块，收集候选 K/V 后再算细粒度 attention。两条后训练路线可接同一个下一 token 预测头。当前验证覆盖模型前向、反向和增量推理。稠密参考结果、默认尺寸计算预算与本机计时见[数学一致性与 CPU 推理对照](../../docs/experiments/shiyan2-correctness-efficiency.md)。
 
 ## 当前参考实现的路由规则
 
@@ -64,7 +64,7 @@ python -m unittest discover -s tests -v
 2. 在最多 4 个区域中，对至多 64 个合格小块的原始点积分数做 FP32 softmax（温度 1）。按分数降序选择，包含累计权重首次达到 `p` 的小块；同分优先较早者。即使尚未达到阈值，也最多选 32 个小块。阈值衡量**候选内**的权重。区域层漏选的证据无法在精排阶段补回。
 3. 和近窗取并集，重叠位置只算一次。实际旧 token 数至多 512，总数至多 576。单请求单步解码在收集原文 K/V 前压紧入选块；批量和预填充分片用掩码表示各查询的不同长度。
 
-默认配置是 `Shiyan2Config(readout_mode="top_p", readout_p=0.9)`。`Shiyan2Config(readout_mode="top4")` 使用原有的全局小块排名，固定取前 4 块，直接与默认路由比较。`full_readout=True` 保留全量读取。三种模式共享模型权重，共 **44,481,152 个参数**。初始阈值 0.90 还需通过 256K 远证据召回、达到预算上限的比例和尾延迟校准。[256K 路由测速](../docs/experiments/shiyan2-correctness-efficiency.md#256k-合成缓存单步测速)
+默认配置是 `Shiyan2Config(readout_mode="top_p", readout_p=0.9)`。`Shiyan2Config(readout_mode="top4")` 使用原有的全局小块排名，固定取前 4 块，直接与默认路由比较。`full_readout=True` 保留全量读取。三种模式共享模型权重，共 **44,481,152 个参数**。初始阈值 0.90 还需通过 256K 远证据召回、达到预算上限的比例和尾延迟校准。[256K 路由测速](../../docs/experiments/shiyan2-correctness-efficiency.md#256k-合成缓存单步测速)
 
 ## 2026-11-28 设计决定：将部分局部 FFN 容量移给块间 FFN
 
@@ -116,7 +116,7 @@ python -m unittest discover -s tests -v
 | 要回答的问题 | 未来的比较口径 |
 | --- | --- |
 | 训练是否更划算？ | 同一数据划分和 tokenizer，比较达到同一验证 loss 的 GPU 小时；另报固定 token 数下的质量、吞吐和峰值显存。 |
-| 交互是否更快？ | 5090 和 Mac mini 各自以同精度、同后端优化水平测首 token、单请求解码、P95 延迟和实际缓存。以 256K 为验收工作点，另报短前缀对照，并单列触发块更新的 token 延迟。[基线实测](../docs/experiments/inference-2500.md) |
+| 交互是否更快？ | 5090 和 Mac mini 各自以同精度、同后端优化水平测首 token、单请求解码、P95 延迟和实际缓存。以 256K 为验收工作点，另报短前缀对照，并单列触发块更新的 token 延迟。[基线实测](../../docs/experiments/inference-2500.md) |
 | 快下来的模型还能完成任务吗？ | 从同一底座分别做两种后训练，观察 agent 的工具执行成功率，以及抽取的快照完全正确率、跨轮误改率。单列两个近似编号同处一块、证据跨块、边界前后恰好有更正的样本。 |
 
-这个候选最大的风险有两个：块尾向量可能丢掉关系信息；小 batch 下滑窗的分段调度、选块及稀疏读取的开销可能抵消理论节省。若只能在弱后端上运行，需要把实现差距与架构差距分别记录。已有的 FFN、注意力宽度和分层 Transformer 提案可以作为对照，帮助判断收益究竟来自按块计算，还是来自局部算子的变化。[对照设计](../experiments/shared_backbone/README.md)
+这个候选最大的风险有两个：块尾向量可能丢掉关系信息；小 batch 下滑窗的分段调度、选块及稀疏读取的开销可能抵消理论节省。若只能在弱后端上运行，需要把实现差距与架构差距分别记录。已有的 FFN、注意力宽度和分层 Transformer 提案可以作为对照，帮助判断收益究竟来自按块计算，还是来自局部算子的变化。[对照设计](../../experiments/shared_backbone/README.md)

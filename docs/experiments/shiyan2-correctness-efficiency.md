@@ -1,6 +1,6 @@
 # 末端一次回读对照的数学一致性与 CPU 推理
 
-本页记录旧架构的配置和实验。当前六层逐层回读版本见[模型说明](../../shiyan-2/README.md)。
+本页记录旧架构的配置和实验。当前六层逐层回读版本见[模型说明](../../model/shiyan-2/README.md)。
 
 ## 哪些性质可以推导
 
@@ -10,9 +10,9 @@
 
 ## 实现核对
 
-[稠密参考测试](../../shiyan-2/tests/test_dense_reference.py)共享待测权重、归一化层和 FFN，用显式点积、掩码和 softmax 计算注意力，用复数乘法计算 RoPE。测试为六个单元分别生成块摘要并展开已完成块的广播，并以逐查询的布尔集合表示回读位置。它不调用模型的 attention、选块、广播和缓存函数。
+[稠密参考测试](../../model/shiyan-2/tests/test_dense_reference.py)共享待测权重、归一化层和 FFN，用显式点积、掩码和 softmax 计算注意力，用复数乘法计算 RoPE。测试为六个单元分别生成块摘要并展开已完成块的广播，并以逐查询的布尔集合表示回读位置。它不调用模型的 attention、选块、广播和缓存函数。
 
-2026-11-28，固定 Top-4 版本在本机 CPU FP32 上，以宽 32、12 个主干层、batch 2、长度 193 验证稀疏路径。两个完整输出的 logits 最大绝对误差为 1.19 × 10⁻⁷，带忽略标签的交叉熵差为 0，104 个参数张量的一阶梯度最大绝对误差为 1.86 × 10⁻⁸。另有测试覆盖未来后缀扰动、块边界、缓存截断及分段推理。[边界与缓存测试](../../shiyan-2/tests/test_model.py)
+2026-11-28，固定 Top-4 版本在本机 CPU FP32 上，以宽 32、12 个主干层、batch 2、长度 193 验证稀疏路径。两个完整输出的 logits 最大绝对误差为 1.19 × 10⁻⁷，带忽略标签的交叉熵差为 0，104 个参数张量的一阶梯度最大绝对误差为 1.86 × 10⁻⁸。另有测试覆盖未来后缀扰动、块边界、缓存截断及分段推理。[边界与缓存测试](../../model/shiyan-2/tests/test_model.py)
 
 六个单元都直接把局部输出和本单元的块上下文相加。动态图所用默认模型在随机种子 160、第 167 个 token 上，单元 1 到 6 的输出 RMS 依次为 0.20、0.54、1.14、2.33、4.71、9.49。这是单个初始化样本的激活尺度；训练稳定性需要结合多个批次的激活与梯度观察。
 
@@ -48,7 +48,7 @@
 
 ```sh
 (cd shiyan-2 && python -m unittest discover -s tests -v)
-python shiyan-2/benchmarks/cpu_inference.py --readout-mode top4
+python model/shiyan-2/benchmarks/cpu_inference.py --readout-mode top4
 ```
 
 ## 256K 合成缓存单步测速
@@ -63,6 +63,6 @@ python shiyan-2/benchmarks/cpu_inference.py --readout-mode top4
 完整路由包括键打分、选区域或选小块、形成原文位置和去重掩码。整步还包括实际回读、其余网络和缓存追加。5090 上完整 Top-p 路由耗时约为单步的 20%，单独的小排序低于单步的 1%。切换路由后，区域筛选、多个小算子的调度、动态长度和不同精读量也随之变化，需 profiler 才能逐项归因。
 
 ```sh
-python shiyan-2/benchmarks/readout_256k.py --device cpu
-python shiyan-2/benchmarks/readout_256k.py --device cuda
+python model/shiyan-2/benchmarks/readout_256k.py --device cpu
+python model/shiyan-2/benchmarks/readout_256k.py --device cuda
 ```
