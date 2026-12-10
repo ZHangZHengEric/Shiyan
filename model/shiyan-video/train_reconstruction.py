@@ -550,7 +550,7 @@ def main(args, rank, world):
             checks, unique, padding = packs(manifest[split], 902, 1)
             if padding:
                 checks[-1] = checks[-1][:-padding]
-            for calls in (1, 2, 4, 8):
+            for calls in args.evaluate_calls:
                 acc = torch.zeros(14, device=device, dtype=torch.float64)
                 for i in range(rank, len(checks), world):
                     with torch.no_grad():
@@ -655,6 +655,8 @@ if __name__ == "__main__":
     p.add_argument("--init", required=True, type=Path, help="initial reconstruction checkpoint")
     p.add_argument("--seed-weights", type=Path, help="seed branch to import with an older velocity head")
     p.add_argument("--evaluate-all", action="store_true", help="score --init on both complete splits")
+    p.add_argument("--evaluate-calls", type=int, nargs="+", choices=(1, 2, 4, 8),
+                   default=(1, 2, 4, 8), help="sampling steps for full-split evaluation")
     p.add_argument("--capacity-pilot", choices=("control", "large"), help="freeze the compressor for the matched visual-head comparison")
     p.add_argument("--max-edge", type=int, default=1024, help="limit the longer input edge in training and evaluation, preserving aspect ratio")
     p.add_argument("--motion400", action="store_true", help="jointly train the expanded space-time visual head and RGB decoder refinement")
