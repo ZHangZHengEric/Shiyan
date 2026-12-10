@@ -146,6 +146,14 @@ def main(args, rank, world):
     saved = torch.load(args.init, mmap=True, weights_only=True, map_location="cpu")
     if saved["input_width"] != 2048 or saved["pack_length"] != LENGTH:
         raise ValueError("expected width 2048 and pack length 128")
+    basis = saved.get("frame_basis")
+    if args.frame_basis:
+        if basis is not None:
+            raise ValueError("checkpoint already contains a frame basis")
+        basis = torch.load(args.frame_basis, weights_only=True, map_location="cpu")
+    if basis is not None:
+        from shiyan_video.spatial_codec import FrameSpatialCodec
+        codec = FrameSpatialCodec(basis).to(device).eval()
     weights = dict(saved["model"])
     if "flow.skip_adjust" in weights:
         if args.seed_weights is None:
@@ -171,9 +179,20 @@ def main(args, rank, world):
         module.repair.grid_detail = GridDetailDecoder().to(device)
     if motion_checkpoint:
         expand_motion_model()
+    observer_checkpoint = "flow.observation_gain" in weights
+    if observer_checkpoint and not args.history_token:
+        raise ValueError("this checkpoint requires --history-token")
+    if observer_checkpoint:
+        flow.observation_gain = nn.Parameter(torch.full((flow.channels,), -1.38629436, device=device))
     module.load_state_dict(weights, strict=True)
+    if args.history_token and not observer_checkpoint:
+        flow.observation_gain = nn.Parameter(torch.full((flow.channels,), -1.38629436, device=device))
     if args.motion400 and not motion_checkpoint:
         expand_motion_model()
+    if args.frame_basis:
+        for last in (module.repair.combine[-1], module.repair.grid_detail.features[-2]):
+            nn.init.zeros_(last.weight)
+            nn.init.zeros_(last.bias)
     if args.capacity_pilot == "large" and not expanded:
         attach(flow)
     if args.capacity_pilot:
@@ -245,8 +264,9 @@ def main(args, rank, world):
             generator = torch.Generator(device=device).manual_seed(872 + row)
             previous_pixel = device_frames(raw[FRAMES - 1 : FRAMES])[0, 0] if warm else None
             previous_target = previous_pixel
-            for lo in range(0, count, CHUNK):
-                hi = min(lo + CHUNK, count)
+            chunk = 2 if args.history_token else CHUNK
+            for lo in range(0, count, chunk):
+                hi = min(lo + chunk, count)
                 with amp(), nullcontext() if training else torch.no_grad():
                     target = grids[lo:hi].to(device)
                     prev = (
@@ -274,7 +294,20 @@ def main(args, rank, world):
                     if not training:
                         torch.cuda.synchronize()
                         condition_start = time.perf_counter()
-                    features = module.compressor(target)
+                    observation = None
+                    condition_grid = target
+                    if args.history_token:
+                        from shiyan_video.history_coefficients import ObservedGrid, encode
+                        if lo >= 2:
+                            older_first = grids[lo-2:lo-1].to(device)
+                        else:
+                            older_first = prev[:1]
+                        older = torch.cat((older_first, prev[:-1]))
+                        with torch.no_grad():
+                            token = encode(target.float(), prev.float(), older.float())
+                            observation = ObservedGrid(token, prev.float(), older.float())
+                        condition_grid = observation.proxy
+                    features = module.compressor(condition_grid)
                     context = flow.context(
                         features,
                         target.shape[1:3],
@@ -301,13 +334,19 @@ def main(args, rank, world):
                             frame_differences=frame_deltas,
                         )
 
+                    def velocity_field(state, t, eps):
+                        proposed = flow.seed_velocity(head(state, t), state, t, eps)
+                        if observation is None:
+                            return proposed
+                        return observation.velocity(proposed, eps, flow.observation_gain.sigmoid())
+
                     if training:
                         draw = torch.rand(len(target), device=device)
                         t = ((draw - 0.25) / 0.75).clamp_min(0)
                         truth = target.float()
                         eps = torch.randn_like(truth) * flow.noise_std
                         z = torch.lerp(eps, truth, t[:, None, None, None])
-                        velocity = flow.seed_velocity(head(z, t), z, t, eps)
+                        velocity = velocity_field(z, t, eps)
                         fm = F.mse_loss(velocity, truth - eps)
                         pred = z + (1 - t[:, None, None, None]) * velocity
                     else:
@@ -320,8 +359,7 @@ def main(args, rank, world):
                         eps = noise
                         for index in range(calls):
                             t = context.new_full((len(context),), index / calls, dtype=torch.float32)
-                            head_output = head(noise, t)
-                            noise = noise.float() + flow.seed_velocity(head_output, noise, t, eps) / calls
+                            noise = noise.float() + velocity_field(noise, t, eps) / calls
                         torch.cuda.synchronize()
                         totals[12] += time.perf_counter() - timing
                         pred = noise
@@ -559,6 +597,8 @@ def main(args, rank, world):
                             model=module.state_dict(),
                             optimizer=optimizer.state_dict(),
                             random=states,
+                            frame_basis=basis,
+                            history_token=args.history_token,
                             motion400=args.motion400,
                             max_edge=args.max_edge,
                             input_width=2048,
@@ -587,7 +627,13 @@ if __name__ == "__main__":
     p.add_argument("--max-edge", type=int, default=1024, help="limit the longer input edge in training and evaluation, preserving aspect ratio")
     p.add_argument("--motion400", action="store_true", help="jointly train the expanded space-time visual head and RGB decoder refinement")
     p.add_argument("--hand-reference", type=Path, help="fixed training hand ROI and source-frame alignment for native RGB evaluation")
+    p.add_argument("--history-token", action="store_true", help="use 2048 continuous residual measurements with a data-consistent flow readout")
+    p.add_argument("--frame-basis", type=Path, help="start with an aligned independent-frame codec; embedded in saved checkpoints")
     a = p.parse_args()
+    if a.frame_basis and not a.motion400:
+        p.error("--frame-basis requires --motion400")
+    if a.history_token and not a.motion400:
+        p.error("--history-token requires --motion400")
     if a.motion400 and a.capacity_pilot:
         p.error("--motion400 and --capacity-pilot are separate experiments")
     if a.max_edge <= 0:

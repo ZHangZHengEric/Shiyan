@@ -63,18 +63,23 @@ def main():
     p.add_argument("panels", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--edge", type=int, default=1024)
+    p.add_argument("--frame-basis", type=Path, help="evaluate the fitted per-frame spatial codec")
     args = p.parse_args()
     torch.set_num_threads(4)
-    weights = torch.load(args.codec, mmap=True, weights_only=True, map_location="cpu")
-    model = DetailVideoCodec(Config.from_checkpoint(weights["config"])).eval()
-    model.load_state_dict(
-        {
-            k.removeprefix("video."): v
-            for k, v in weights["model"].items()
-            if k.startswith("video.")
-        }
-    )
-    del weights
+    if args.frame_basis:
+        from shiyan_video.spatial_codec import FrameSpatialCodec
+        model = FrameSpatialCodec(torch.load(args.frame_basis, weights_only=True, map_location="cpu")).eval()
+    else:
+        weights = torch.load(args.codec, mmap=True, weights_only=True, map_location="cpu")
+        model = DetailVideoCodec(Config.from_checkpoint(weights["config"])).eval()
+        model.load_state_dict(
+            {
+                k.removeprefix("video."): v
+                for k, v in weights["model"].items()
+                if k.startswith("video.")
+            }
+        )
+        del weights
     args.output.mkdir(parents=True, exist_ok=True)
     rows = []
     for spec in json.loads(args.panels.read_text()):

@@ -62,9 +62,26 @@ def encode(current: Tensor, previous: Tensor, older: Tensor) -> Tensor:
 
 def decode(token: Tensor, previous: Tensor, older: Tensor) -> Tensor:
     """Decode using just the token and the same two prior grids available at encode."""
-    if token.shape != (len(previous), 2048):
-        raise ValueError("expected one 2048-component token per block")
-    support = _history_support(previous, older)
-    residual = previous.new_zeros(previous.shape, dtype=torch.float32).flatten(1)
-    residual.scatter_(1, support, token[:, : support.shape[1]].float())
-    return _anchor(previous) + _transform(residual.reshape_as(previous), inverse=True)
+    return ObservedGrid(token, previous, older).proxy
+
+
+class ObservedGrid:
+    """Fixed per-block measurements, reusable through the whole flow trajectory."""
+
+    def __init__(self, token: Tensor, previous: Tensor, older: Tensor):
+        if token.shape != (len(previous), 2048):
+            raise ValueError("expected one 2048-component token per block")
+        self.support = _history_support(previous, older)
+        residual = previous.new_zeros(previous.shape, dtype=torch.float32).flatten(1)
+        residual.scatter_(1, self.support, token[:, : self.support.shape[1]].float())
+        self.proxy = _anchor(previous) + _transform(
+            residual.reshape_as(previous), inverse=True
+        )
+
+    def velocity(self, proposed: Tensor, initial_noise: Tensor, gain: Tensor) -> Tensor:
+        base = self.proxy - initial_noise
+        # The measured coefficients travel linearly from noise to observed values.
+        # The learned velocity supplies only changes on unmeasured coefficients.
+        coeff = _transform((proposed - base) * gain).flatten(1)
+        missing = coeff.scatter(1, self.support, 0.0)
+        return base + _transform(missing.reshape_as(base), inverse=True)
