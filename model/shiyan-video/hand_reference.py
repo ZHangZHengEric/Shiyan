@@ -12,6 +12,25 @@ from torch.nn import functional as F
 from pretrain_visual import read_frames
 
 
+def native_pixel_crop(images, box, native_size):
+    """Sample the ROI at source-frame pixel centers, as if upsampling the whole frame first."""
+    x0, y0, x1, y1 = box
+    height, width = native_size
+    if images.shape[-2:] == (height, width):
+        return images[:, :, y0:y1, x0:x1].float().clamp(0, 1)
+    y, x = torch.meshgrid(
+        torch.arange(y0, y1, device=images.device),
+        torch.arange(x0, x1, device=images.device),
+        indexing="ij",
+    )
+    centers = torch.stack((x, y), -1).float() + 0.5
+    grid = centers * centers.new_tensor([2 / width, 2 / height]) - 1
+    return F.grid_sample(
+        images.float().clamp(0, 1), grid[None].expand(len(images), -1, -1, -1),
+        mode="bicubic", padding_mode="border", align_corners=False,
+    ).clamp(0, 1)
+
+
 def score_hand(spec, source, first_frame, frames, destination):
     if Path(source).name != spec["file"] or first_frame != spec["first_frame"]:
         raise ValueError(
@@ -33,7 +52,7 @@ def score_hand(spec, source, first_frame, frames, destination):
         metrics[part + "_pixels"] = int(mask.sum())
     for label, seq in zip(("input", "codec", "compressed"), frames, strict=True):
         ih, iw = seq.shape[-2:]
-        # Fractions preserve half-pixel ROI boundaries across all resolution variants.
+        # Keep the original rounded-crop series comparable to existing checkpoints.
         xa, ya, xb, yb = spec["relative_box"]
         crop = seq[
             :, :, round(ya * ih) : round(yb * ih), round(xa * iw) : round(xb * iw)
@@ -47,6 +66,17 @@ def score_hand(spec, source, first_frame, frames, destination):
         rgb_mse = (restored - truth).square().mean(dim=1)
         metrics[label + "_native_db"] = float(-10 * torch.log10(rgb_mse.mean().clamp_min(1e-12)))
         changes = restored.mean(1).diff(dim=0)
+        if spec.get("align_native_pixels"):
+            precise = native_pixel_crop(seq, spec["source_box"], native.shape[1:3])
+            precise_mse = (precise - truth).square().mean(1)
+            metrics[label + "_aligned_native_db"] = float(
+                -10 * torch.log10(precise_mse.mean().clamp_min(1e-12))
+            )
+            for part, mask in motion_masks.items():
+                if metrics[part + "_pixels"]:
+                    metrics[f"{label}_{part}_aligned_native_db"] = float(
+                        -10 * torch.log10(precise_mse[1:][mask].mean().clamp_min(1e-12))
+                    )
         for part, mask in motion_masks.items():
             predicted = changes[mask]
             actual = differences[mask]
