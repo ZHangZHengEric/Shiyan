@@ -26,9 +26,9 @@ def score_hand(spec, source, first_frame, frames, destination):
     panels = [truth]
     metrics = {}
     differences = truth.mean(1).diff(dim=0)
-    mask = (differences.abs() >= 5 / 255) & (torch.arange(1, len(truth)) % 4 != 0)[
-        :, None, None
-    ]
+    active = differences.abs() >= 5 / 255
+    boundary = ((torch.arange(1, len(truth)) + first_frame) % 4 == 0)[:, None, None]
+    motion_masks = {"motion": active & ~boundary, "boundary": active & boundary}
     for label, seq in zip(("input", "codec", "compressed"), frames, strict=True):
         ih, iw = seq.shape[-2:]
         # Fractions preserve half-pixel ROI boundaries across all resolution variants.
@@ -45,14 +45,21 @@ def score_hand(spec, source, first_frame, frames, destination):
         metrics[label + "_native_db"] = float(
             -10 * torch.log10((restored - truth).square().mean().clamp_min(1e-12))
         )
-        changes = restored.mean(1).diff(dim=0)[mask]
-        actual = differences[mask]
-        metrics[label + "_motion_amplitude"] = float(
-            changes.abs().sum() / actual.abs().sum().clamp_min(1e-9)
-        )
-        metrics[label + "_motion_cosine"] = float(
-            F.cosine_similarity(changes, actual, dim=0)
-        )
+        changes = restored.mean(1).diff(dim=0)
+        for part, mask in motion_masks.items():
+            predicted = changes[mask]
+            actual = differences[mask]
+            energy = actual.abs().sum().clamp_min(1e-9)
+            prefix = f"{label}_{part}"
+            metrics[prefix + "_amplitude"] = float(predicted.abs().sum() / energy)
+            metrics[prefix + "_cosine"] = float(
+                F.cosine_similarity(predicted, actual, dim=0)
+            )
+            if actual.numel():
+                # A held frame scores 1. Perfectly matched signed changes score 0.
+                metrics[prefix + "_relative_error"] = float(
+                    (predicted - actual).abs().sum() / energy
+                )
         if label != "input":
             panels.append(restored)
     data = (
