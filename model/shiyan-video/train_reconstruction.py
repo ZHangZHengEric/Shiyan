@@ -304,6 +304,8 @@ def main(args, rank, world):
                         if training
                         else module.repair(grid, pix)
                     )
+                    height, width = target_pixels.shape[-2:]
+                    pix = pix[..., :height, :width]
                     px = F.l1_loss(pix, target_pixels)
                     if not training:
                         x = target_pixels.unflatten(0, (-1, 4)).mean(2).diff(dim=1)
@@ -319,6 +321,7 @@ def main(args, rank, world):
                         totals[3] += (pix.detach().clamp(0, 1) - target_pixels).square().mean() * (hi - lo)
                     if not training:
                         direct = codec.decode_blocks(target[:, None], tail)[0].flatten(0, 1).float()
+                        direct = direct[..., :height, :width]
                         totals[3] += (pix.clamp(0, 1) - target_pixels).square().mean() * (hi - lo)
                         totals[4] += (direct.clamp(0, 1) - target_pixels).square().mean() * (hi - lo)
                         if (
