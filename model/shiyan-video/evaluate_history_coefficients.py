@@ -1,0 +1,87 @@
+"""Score the 2048-amplitude history reference on specified native-frame hand crops."""
+
+import argparse
+import json
+from pathlib import Path
+
+import torch
+
+from hand_reference import score_hand
+from pretrain_visual import read_frames
+from shiyan_video import history_coefficients
+from shiyan_video.model import Config, DetailVideoCodec
+
+
+@torch.inference_mode()
+def evaluate(codec, video_dir, spec, directory, edge):
+    path = video_dir / spec["file"]
+    start = spec["first_frame"]
+    if start % 4:
+        raise ValueError("reference clip must start on a four-frame block boundary")
+    warm = min(8, start)
+    raw = read_frames(path, start - warm, 72 + warm, native=True, max_edge=edge)
+    frames = torch.from_numpy(raw).permute(0, 3, 1, 2).float() / 255
+    grids, state = [], None
+    for block in frames.split(4):
+        g, state = codec.encode_blocks(block[None], state)
+        grids.append(g[:, 0])
+    zeros = torch.zeros_like(grids[0])
+    grids = [zeros] * ((8 - warm) // 4) + grids
+    results = []
+    for closed in (False, True):
+        older, previous = grids[:2]
+        original, direct, prediction = [], [], []
+        for index in range(2, len(grids)):
+            current = grids[index]
+            token = history_coefficients.encode(current, previous, older)
+            restored = history_coefficients.decode(token, previous, older)
+            original.append(frames[warm + 4 * (index - 2) : warm + 4 * (index - 1)])
+            for dest, latent, prev in (
+                (direct, current, grids[index - 1]),
+                (prediction, restored, previous),
+            ):
+                tail = codec.decoder_state_from_tail(prev)
+                if index == 2 and start == 0:
+                    tail.zero_()
+                dest.append(codec.decode_blocks(latent[:, None], tail)[0][0])
+            older, previous = previous, restored if closed else current
+        scores = score_hand(
+            spec,
+            path,
+            start,
+            [torch.cat(seq) for seq in (original, direct, prediction)],
+            directory / f"pack-{spec['pack']}-closed-{int(closed)}",
+        )
+        results.append(dict(pack=spec["pack"], closed_loop=closed, **scores))
+    return results
+
+
+def main():
+    p = argparse.ArgumentParser(description=__doc__)
+    p.add_argument("video_dir", type=Path)
+    p.add_argument("codec", type=Path)
+    p.add_argument("panels", type=Path)
+    p.add_argument("output", type=Path)
+    p.add_argument("--edge", type=int, default=1024)
+    args = p.parse_args()
+    torch.set_num_threads(4)
+    weights = torch.load(args.codec, mmap=True, weights_only=True, map_location="cpu")
+    model = DetailVideoCodec(Config.from_checkpoint(weights["config"])).eval()
+    model.load_state_dict(
+        {
+            k.removeprefix("video."): v
+            for k, v in weights["model"].items()
+            if k.startswith("video.")
+        }
+    )
+    del weights
+    args.output.mkdir(parents=True, exist_ok=True)
+    rows = []
+    for spec in json.loads(args.panels.read_text()):
+        rows.extend(evaluate(model, args.video_dir, spec, args.output, args.edge))
+    (args.output / "metrics.json").write_text(json.dumps(rows, indent=2))
+    print(json.dumps(rows), flush=True)
+
+
+if __name__ == "__main__":
+    main()
