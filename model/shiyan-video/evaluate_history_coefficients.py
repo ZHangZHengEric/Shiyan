@@ -13,7 +13,7 @@ from shiyan_video.model import Config, DetailVideoCodec
 
 
 @torch.inference_mode()
-def evaluate(codec, video_dir, spec, directory, edge):
+def evaluate(codec, video_dir, spec, directory, edge, motion_token=False):
     path = video_dir / spec["file"]
     start = spec["first_frame"]
     if start % 4:
@@ -33,9 +33,17 @@ def evaluate(codec, video_dir, spec, directory, edge):
         original, direct, prediction = [], [], []
         for index in range(2, len(grids)):
             current = grids[index]
-            token = history_coefficients.encode(current, previous, older)
-            restored = history_coefficients.decode(token, previous, older)
-            original.append(frames[warm + 4 * (index - 2) : warm + 4 * (index - 1)])
+            pixels = frames[warm + 4 * (index - 2) : warm + 4 * (index - 1)]
+            if motion_token:
+                from shiyan_video.motion_token import MotionPacket
+
+                encoder = MotionPacket(previous, older, codec)
+                token = encoder.encode(current, pixels[None])
+                restored = MotionPacket(previous, older, codec).decode(token)
+            else:
+                token = history_coefficients.encode(current, previous, older)
+                restored = history_coefficients.decode(token, previous, older)
+            original.append(pixels)
             for dest, latent, prev in (
                 (direct, current, grids[index - 1]),
                 (prediction, restored, previous),
@@ -63,14 +71,28 @@ def main():
     p.add_argument("panels", type=Path)
     p.add_argument("output", type=Path)
     p.add_argument("--edge", type=int, default=1024)
-    p.add_argument("--frame-basis", type=Path, help="evaluate the fitted per-frame spatial codec")
+    p.add_argument(
+        "--frame-basis", type=Path, help="evaluate the fitted per-frame spatial codec"
+    )
+    p.add_argument(
+        "--motion-token",
+        action="store_true",
+        help="encode displacement explicitly in the 2048-float token",
+    )
     args = p.parse_args()
+    if args.motion_token and not args.frame_basis:
+        p.error("--motion-token requires --frame-basis")
     torch.set_num_threads(4)
     if args.frame_basis:
         from shiyan_video.spatial_codec import FrameSpatialCodec
-        model = FrameSpatialCodec(torch.load(args.frame_basis, weights_only=True, map_location="cpu")).eval()
+
+        model = FrameSpatialCodec(
+            torch.load(args.frame_basis, weights_only=True, map_location="cpu")
+        ).eval()
     else:
-        weights = torch.load(args.codec, mmap=True, weights_only=True, map_location="cpu")
+        weights = torch.load(
+            args.codec, mmap=True, weights_only=True, map_location="cpu"
+        )
         model = DetailVideoCodec(Config.from_checkpoint(weights["config"])).eval()
         model.load_state_dict(
             {
@@ -83,7 +105,11 @@ def main():
     args.output.mkdir(parents=True, exist_ok=True)
     rows = []
     for spec in json.loads(args.panels.read_text()):
-        rows.extend(evaluate(model, args.video_dir, spec, args.output, args.edge))
+        rows.extend(
+            evaluate(
+                model, args.video_dir, spec, args.output, args.edge, args.motion_token
+            )
+        )
     (args.output / "metrics.json").write_text(json.dumps(rows, indent=2))
     print(json.dumps(rows), flush=True)
 

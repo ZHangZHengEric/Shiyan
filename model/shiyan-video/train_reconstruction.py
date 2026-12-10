@@ -154,6 +154,10 @@ def main(args, rank, world):
     if basis is not None:
         from shiyan_video.spatial_codec import FrameSpatialCodec
         codec = FrameSpatialCodec(basis).to(device).eval()
+    if saved.get("motion_token", False):
+        args.motion_token = True
+    if args.motion_token and basis is None:
+        raise ValueError("the motion token requires a fitted spatial frame basis")
     weights = dict(saved["model"])
     if "flow.skip_adjust" in weights:
         if args.seed_weights is None:
@@ -303,9 +307,15 @@ def main(args, rank, world):
                         else:
                             older_first = prev[:1]
                         older = torch.cat((older_first, prev[:-1]))
-                        with torch.no_grad():
-                            token = encode(target.float(), prev.float(), older.float())
-                            observation = ObservedGrid(token, prev.float(), older.float())
+                        with torch.no_grad(), torch.autocast("cuda", enabled=False):
+                            if args.motion_token:
+                                from shiyan_video.motion_token import MotionPacket, MotionObservation
+                                layout = MotionPacket(prev, older, codec)
+                                token = layout.encode(target, target_pixels.unflatten(0, (-1, FRAMES)))
+                                observation = MotionObservation(token, layout)
+                            else:
+                                token = encode(target.float(), prev.float(), older.float())
+                                observation = ObservedGrid(token, prev.float(), older.float())
                         condition_grid = observation.proxy
                     features = module.compressor(condition_grid)
                     context = flow.context(
@@ -618,6 +628,7 @@ def main(args, rank, world):
                             model=module.state_dict(),
                             optimizer=optimizer.state_dict(),
                             random=states,
+                            motion_token=args.motion_token,
                             frame_basis=basis,
                             history_token=args.history_token,
                             motion400=args.motion400,
@@ -651,7 +662,10 @@ if __name__ == "__main__":
     p.add_argument("--history-token", action="store_true", help="use 2048 continuous residual measurements with a data-consistent flow readout")
     p.add_argument("--frame-basis", type=Path, help="start with an aligned independent-frame codec; embedded in saved checkpoints")
     p.add_argument("--evaluate-hand-panels", type=Path, help="evaluate fixed training crops against the original recording")
+    p.add_argument("--motion-token", action="store_true", help="reserve continuous token components for local displacement")
     a = p.parse_args()
+    if a.motion_token:
+        a.history_token = True
     if a.frame_basis and not a.motion400:
         p.error("--frame-basis requires --motion400")
     if a.history_token and not a.motion400:

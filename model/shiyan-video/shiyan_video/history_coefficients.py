@@ -36,9 +36,9 @@ def _anchor(previous: Tensor) -> Tensor:
     return previous[..., -256:].repeat(1, 1, 1, 4)
 
 
-def _history_support(previous: Tensor, older: Tensor) -> Tensor:
+def _history_support(previous: Tensor, older: Tensor, limit: int = 2048) -> Tensor:
     activity = _transform(previous - _anchor(older)).flatten(1).abs()
-    count = min(2048, activity.shape[1])
+    count = min(limit, activity.shape[1])
     if count == activity.shape[1]:
         return torch.arange(count, device=previous.device).expand(len(previous), -1)
     # Each row keeps the largest magnitudes. Resolve cutoff ties by spatial index
