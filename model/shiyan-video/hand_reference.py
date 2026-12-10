@@ -66,8 +66,10 @@ def score_hand(spec, source, first_frame, frames, destination):
         rgb_mse = (restored - truth).square().mean(dim=1)
         metrics[label + "_native_db"] = float(-10 * torch.log10(rgb_mse.mean().clamp_min(1e-12)))
         changes = restored.mean(1).diff(dim=0)
+        preview = restored
         if spec.get("align_native_pixels"):
             precise = native_pixel_crop(seq, spec["source_box"], native.shape[1:3])
+            preview = precise
             precise_mse = (precise - truth).square().mean(1)
             metrics[label + "_aligned_native_db"] = float(
                 -10 * torch.log10(precise_mse.mean().clamp_min(1e-12))
@@ -95,7 +97,7 @@ def score_hand(spec, source, first_frame, frames, destination):
                     (predicted - actual).abs().sum() / energy
                 )
         if label != "input":
-            panels.append(restored)
+            panels.append(preview)
     data = (
         (torch.cat(panels, dim=-1).permute(0, 2, 3, 1) * 255)
         .round()
