@@ -162,16 +162,38 @@ def main(args, rank, world):
             raise ValueError("this checkpoint requires --capacity-pilot large")
         if expanded:
             attach(flow)
+    motion_checkpoint = "flow.motion_condition.regions.weight" in weights
+    if motion_checkpoint and not args.motion400:
+        raise ValueError("this checkpoint requires --motion400")
+    def expand_motion_model():
+        from shiyan_video.motion_decoder import GridDetailDecoder, MotionCondition
+        flow.motion_condition = MotionCondition(codec.basis, context_channels=flow.noise.out_features).to(device)
+        module.repair.grid_detail = GridDetailDecoder().to(device)
+    if motion_checkpoint:
+        expand_motion_model()
     module.load_state_dict(weights, strict=True)
+    if args.motion400 and not motion_checkpoint:
+        expand_motion_model()
     if args.capacity_pilot == "large" and not expanded:
         attach(flow)
     if args.capacity_pilot:
         module.compressor.eval().requires_grad_(False)
         emit(event="head_size", arm=args.capacity_pilot, parameters=sum(p.numel() for p in flow.parameters()))
     module.repair.eval().requires_grad_(False)
-    optimizer = torch.optim.AdamW(
-        [p for m in (flow, module.compressor) for p in m.parameters() if p.requires_grad], lr=3e-5, fused=True
-    )
+    groups = [dict(params=[p for p in module.parameters() if p.requires_grad], multiplier=1.0)]
+    if args.motion400:
+        module.repair.train().requires_grad_(True)
+        new_ids = {id(p) for m in (flow.motion_condition, module.repair) for p in m.parameters()}
+        groups = [
+            dict(params=[p for p in module.parameters() if id(p) not in new_ids and p.requires_grad], multiplier=1.0),
+            dict(params=flow.motion_condition.parameters(), multiplier=5.0),
+            dict(params=module.repair.parameters(), multiplier=3.0),
+        ]
+        if rank == 0:
+            emit(event="head_size", parameters=sum(p.numel() for p in flow.parameters()),
+                 codec_encoder_decoder=sum(p.numel() for p in codec.parameters()),
+                 trainable_decoder_refinement=sum(p.numel() for p in module.repair.parameters()))
+    optimizer = torch.optim.AdamW(groups, lr=3e-5, fused=True)
     checkpoint_step = saved["step"]
     del weights
     torch.cuda.manual_seed(1819 + rank)
@@ -190,7 +212,7 @@ def main(args, rank, world):
         return ref, torch.cat(grids)[warm:], grids[0][0:1].to(device) if warm else None
 
     def run_pack(pack, rows, training, preview=None, calls=2):
-        totals = torch.zeros(13, device=device, dtype=torch.float64)
+        totals = torch.zeros(14, device=device, dtype=torch.float64)
         sampled_frames = 0
         for row, first, count in spans(pack):
             warm = int(first > 0)
@@ -249,6 +271,9 @@ def main(args, rank, world):
                     mem = SpatialMemory(k, v, positions[:nkeys])
                     pos = torch.arange(lo, hi, device=device)
                     ref_mask = (pos > 0) | has_ref
+                    if not training:
+                        torch.cuda.synchronize()
+                        condition_start = time.perf_counter()
                     features = module.compressor(target)
                     context = flow.context(
                         features,
@@ -260,6 +285,10 @@ def main(args, rank, world):
                         spatial_before=pos,
                     )
                     frame_deltas = flow.frame_differences(features, target.shape[1:3])
+
+                    if not training:
+                        torch.cuda.synchronize()
+                        totals[13] += time.perf_counter() - condition_start
 
                     def head(state, t):
                         return flow(
@@ -319,9 +348,25 @@ def main(args, rank, world):
                     previous_pixel, previous_target = pix[-1].detach(), target_pixels[-1]
                     if training:
                         totals[3] += (pix.detach().clamp(0, 1) - target_pixels).square().mean() * (hi - lo)
-                    if not training:
+                    codec_objective = 0
+                    if args.motion400 or not training:
                         direct = codec.decode_blocks(target[:, None], tail)[0].flatten(0, 1).float()
+                        if args.motion400:
+                            real_grid = target.permute(0, 3, 1, 2).reshape(-1, codec.frame_width, *target.shape[1:3])
+                            direct = (recompute(module.repair, real_grid, direct, use_reentrant=False)
+                                      if training else module.repair(real_grid, direct))
                         direct = direct[..., :height, :width]
+                        if args.motion400 and training:
+                            with torch.no_grad():
+                                prev_gt = (target_pixels[:1] if lo == 0 and not warm else
+                                           device_frames(raw[(lo + warm) * FRAMES - 1:(lo + warm) * FRAMES])[0])
+                                change = (target_pixels - torch.cat((prev_gt, target_pixels[:-1]))).abs().mean(1, keepdim=True)
+                                weights_px = 0.5 + 0.5 * (change / change.mean((-2, -1), keepdim=True).clamp_min(0.002)).clamp_max(24)
+                                weights_px = weights_px / weights_px.mean()
+                            codec_objective = ((direct - target_pixels).abs() * weights_px).mean()
+                            totals[4] += (direct.detach().clamp(0, 1) - target_pixels).square().mean() * (hi - lo)
+                            px = ((pix - target_pixels).abs() * weights_px).mean()
+                    if not training:
                         totals[3] += (pix.clamp(0, 1) - target_pixels).square().mean() * (hi - lo)
                         totals[4] += (direct.clamp(0, 1) - target_pixels).square().mean() * (hi - lo)
                         if (
@@ -333,7 +378,7 @@ def main(args, rank, world):
                             preview[1].append((target_pixels.cpu(), direct.cpu(), pix.cpu()))
                             sampled_frames += len(pix)
                 if training:
-                    ((px + fm + TEMPORAL_WEIGHT * delta_loss) * (hi - lo) / LENGTH).backward()
+                    ((px + fm + TEMPORAL_WEIGHT * delta_loss + codec_objective) * (hi - lo) / LENGTH).backward()
                     with torch.no_grad():
                         if keys.grad is None:
                             keys.grad = torch.zeros_like(keys)
@@ -366,19 +411,28 @@ def main(args, rank, world):
                 continue
             for split, ids in (("validation", (0, 4, 8)), ("train", (0, 64, 128))):
                 checks = packs(manifest[split], 902, 1)[0]
-                acc = torch.zeros(13, device=device, dtype=torch.float64)
+                acc = torch.zeros(14, device=device, dtype=torch.float64)
                 for idx in ids:
                     check = checks[idx]
                     row, first, n = max(spans(check), key=lambda v: v[2])
                     frames = []
+                    hand = args.hand_reference and split == "train" and idx == 0 and calls == 4
                     preview = (
                         [(row, first), frames, max(0, ((n - 18) // 2 // CHUNK) * CHUNK)]
-                        if step == args.steps and idx == 0
+                        if (step == args.steps and idx == 0) or hand
                         else None
                     )
                     val = run_pack(check, manifest[split], False, preview, calls=calls)
                     acc += val
-                    if frames:
+                    if frames and hand:
+                        from hand_reference import score_hand
+                        spec = json.loads(args.hand_reference.read_text())
+                        scores = score_hand(spec, args.manifest.parent / manifest[split][row]["file"],
+                                            (first + preview[2])*FRAMES,
+                                            tuple(torch.cat(parts)[:72] for parts in zip(*frames, strict=True)),
+                                            args.output / f"train-hand-{step}")
+                        emit(event="native_hand", step=step, **scores)
+                    if frames and step == args.steps:
                         write_video(
                             args.output / f"{split}-{step}-{calls}.mp4",
                             tuple(torch.cat(parts)[:72] for parts in zip(*frames, strict=True)),
@@ -394,6 +448,7 @@ def main(args, rank, world):
                     amp=float(acc[7] / acc[8]),
                     cos=float(acc[9] / (acc[10] * acc[11]).sqrt()),
                     head_ms=float(1000 * acc[12] / acc[2]),
+                    condition_and_sampling_ms=float(1000 * (acc[12] + acc[13]) / acc[2]),
                 )
 
     step = 0
@@ -427,7 +482,7 @@ def main(args, rank, world):
             if padding:
                 checks[-1] = checks[-1][:-padding]
             for calls in (1, 2, 4, 8):
-                acc = torch.zeros(13, device=device, dtype=torch.float64)
+                acc = torch.zeros(14, device=device, dtype=torch.float64)
                 for i in range(rank, len(checks), world):
                     with torch.no_grad():
                         acc += run_pack(checks[i], manifest[split], False, calls=calls)
@@ -446,6 +501,7 @@ def main(args, rank, world):
                         amp=float(acc[7] / acc[8]),
                         cos=float(acc[9] / (acc[10] * acc[11]).sqrt()),
                         head_ms=float(1000 * acc[12] / acc[2]),
+                        condition_and_sampling_ms=float(1000 * (acc[12] + acc[13]) / acc[2]),
                     )
 
         return
@@ -455,15 +511,19 @@ def main(args, rank, world):
         for pack in data[rank::world]:
             step += 1
             optimizer.zero_grad(set_to_none=True)
-            optimizer.param_groups[0]["lr"] = (
+            lr = (
                 3e-5
                 * min(step / 20, 1.0)
                 * (0.1 + 0.9 * (1 + math.cos(math.pi * max(0, step - 20) / max(1, args.steps - 20))) / 2)
             )
+            for group in optimizer.param_groups:
+                group["lr"] = lr * group.get("multiplier", 1.0)
             totals = run_pack(pack, manifest["train"], True)
             if world > 1:
                 average_grads(flow, world)
                 average_grads(module.compressor, world)
+                if args.motion400:
+                    average_grads(module.repair, world)
             torch.nn.utils.clip_grad_norm_(module.parameters(), 1.0, error_if_nonfinite=True)
             optimizer.step()
             dist.all_reduce(totals)
@@ -478,6 +538,8 @@ def main(args, rank, world):
                     temporal_l1=(totals[5] / totals[2]).item(),
                     psnr=db(float(totals[3] / totals[2])),
                     lr=optimizer.param_groups[0]["lr"],
+                    **(dict(detail_lr=optimizer.param_groups[1]["lr"], decoder_lr=optimizer.param_groups[2]["lr"],
+                            codec_db=db(float(totals[4] / totals[2]))) if args.motion400 else {}),
                     supervised_tokens=int(totals[2].item()),
                     seconds=time.monotonic() - start,
                     peak_reserved_mib=int(torch.cuda.max_memory_reserved() // 2**20),
@@ -497,6 +559,7 @@ def main(args, rank, world):
                             model=module.state_dict(),
                             optimizer=optimizer.state_dict(),
                             random=states,
+                            motion400=args.motion400,
                             max_edge=args.max_edge,
                             input_width=2048,
                             pack_length=LENGTH,
@@ -522,7 +585,11 @@ if __name__ == "__main__":
     p.add_argument("--evaluate-all", action="store_true", help="score --init on both complete splits")
     p.add_argument("--capacity-pilot", choices=("control", "large"), help="freeze the compressor for the matched visual-head comparison")
     p.add_argument("--max-edge", type=int, default=1024, help="limit the longer input edge in training and evaluation, preserving aspect ratio")
+    p.add_argument("--motion400", action="store_true", help="jointly train the expanded space-time visual head and RGB decoder refinement")
+    p.add_argument("--hand-reference", type=Path, help="fixed training hand ROI and source-frame alignment for native RGB evaluation")
     a = p.parse_args()
+    if a.motion400 and a.capacity_pilot:
+        p.error("--motion400 and --capacity-pilot are separate experiments")
     if a.max_edge <= 0:
         p.error("--max-edge must be positive")
     rank = int(os.environ["LOCAL_RANK"])

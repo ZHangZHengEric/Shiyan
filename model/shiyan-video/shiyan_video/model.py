@@ -888,6 +888,7 @@ class FlowVisualHead(nn.Module):
         width, channels = config.flow_width, config.video_channels
         self.channels = channels
         self.noise_std = 0.5
+        self.motion_condition = None
         self.seed_velocity = SeedVelocityField(channels) if config.flow_seed_velocity else None
         self.condition = RegionalVisualHead(
             config.width, width, coarse_attention_layers=2,
@@ -942,10 +943,16 @@ class FlowVisualHead(nn.Module):
             condition = condition + features
         if self.previous_grid is not None and previous is not None:
             condition = condition + self.previous_grid(previous)
+        if self.motion_condition is not None:
+            detail = self.motion_condition(hidden, condition, previous)
+            return torch.cat((condition, detail), dim=-1)
         return condition
 
     def forward(self, context, latent, t, *, spatial_memory=None, spatial_before=None, reference_mask=None,
                 frame_differences=None):
+        detail = None
+        if self.motion_condition is not None:
+            context, detail = context.split((self.noise.out_features, self.channels), dim=-1)
         features = context + self.noise(latent.to(self.noise.weight.dtype)) + self.time(t[:, None].to(self.noise.weight.dtype))[:, None, None]
         features = features.permute(0, 3, 1, 2).contiguous(memory_format=torch.channels_last)
         for index, block in enumerate(self.refine, 1):
@@ -955,6 +962,8 @@ class FlowVisualHead(nn.Module):
                                                   before=spatial_before, reference_mask=reference_mask)
                 features = features + read.permute(0, 3, 1, 2)
         base = self.output(F.silu(features.permute(0, 2, 3, 1)))
+        if detail is not None:
+            base = base + detail
         if self.delta_grid is None:
             return base
         if frame_differences is None:

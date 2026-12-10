@@ -94,6 +94,7 @@ class RegionalFC2048(nn.Module):
 class OverlapRepair(nn.Module):
     def __init__(self, channels):
         super().__init__()
+        self.grid_detail = None
         self.neighbors = nn.Sequential(
             nn.Conv2d(channels, 24, 3, padding=1), nn.SiLU(), nn.Conv2d(24, 24, 3, padding=1), nn.SiLU()
         )
@@ -116,7 +117,10 @@ class OverlapRepair(nn.Module):
         horizontal = ((y % 16 == 0) | (y % 16 == 15))[None, None, :, None].expand(len(rgb), 1, height, width)
         vertical = ((x % 16 == 0) | (x % 16 == 15))[None, None, None, :].expand(len(rgb), 1, height, width)
         features = torch.cat((rgb.float(), detail.float(), horizontal.float(), vertical.float()), dim=1)
-        return rgb.float() + self.combine(features)
+        result = rgb.float() + self.combine(features)
+        if self.grid_detail is not None:
+            result = result + self.grid_detail(latent)
+        return result
 
 
 def temporal_l1(prediction, target, prev_prediction=None, prev_target=None):
