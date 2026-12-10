@@ -513,6 +513,27 @@ def main(args, rank, world):
             history="all preceding visual grids in the same recording span of the pack",
             sample_steps=2,
         )
+    if args.evaluate_hand_panels:
+        from hand_reference import score_hand
+
+        module.eval()
+        rows = manifest["train"]
+        checks = packs(rows, 902, 1)[0]
+        for number, spec in enumerate(json.loads(args.evaluate_hand_panels.read_text())):
+            if number % world != rank:
+                continue
+            idx = spec["pack"]
+            check = checks[idx]
+            row, first, n = max(spans(check), key=lambda v: v[2])
+            offset = max(0, ((n - 18) // 2 // CHUNK) * CHUNK)
+            frames = []
+            with torch.no_grad():
+                run_pack(check, rows, False, [(row, first), frames, offset], calls=4)
+            images = tuple(torch.cat(parts)[:72] for parts in zip(*frames, strict=True))
+            scores = score_hand(spec, args.manifest.parent / rows[row]["file"], (first + offset) * FRAMES,
+                                images, args.output / f"train-{idx}")
+            emit(event="train_hand_panel", step=checkpoint_step, pack=idx, **scores)
+        return
     if args.evaluate_all:
         module.eval()
         for split in ("validation", "train"):
@@ -629,6 +650,7 @@ if __name__ == "__main__":
     p.add_argument("--hand-reference", type=Path, help="fixed training hand ROI and source-frame alignment for native RGB evaluation")
     p.add_argument("--history-token", action="store_true", help="use 2048 continuous residual measurements with a data-consistent flow readout")
     p.add_argument("--frame-basis", type=Path, help="start with an aligned independent-frame codec; embedded in saved checkpoints")
+    p.add_argument("--evaluate-hand-panels", type=Path, help="evaluate fixed training crops against the original recording")
     a = p.parse_args()
     if a.frame_basis and not a.motion400:
         p.error("--frame-basis requires --motion400")
@@ -646,7 +668,7 @@ if __name__ == "__main__":
     dist.init_process_group("nccl", timeout=timedelta(minutes=25), device_id=torch.device("cuda", rank))
     try:
         if rank == 0:
-            a.output.mkdir(parents=True, exist_ok=a.evaluate_all)
+            a.output.mkdir(parents=True, exist_ok=bool(a.evaluate_all or a.evaluate_hand_panels))
         dist.barrier()
         main(a, rank, world)
     finally:
