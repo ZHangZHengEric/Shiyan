@@ -2,3 +2,10 @@
 __pycache__/
 *.egg-info/
 runs/
+
+# Local Shiyan Video runs, samples and checkpoints
+/work/shiyan-video/
+/model/shiyan-video/**/*.pt
+/model/shiyan-video/**/*.safetensors
+/model/shiyan-video/**/*.mp4
+/model/shiyan-video/**/*.svg

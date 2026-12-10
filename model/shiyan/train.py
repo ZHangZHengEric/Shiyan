@@ -12,6 +12,7 @@ from transformers import (
     DataCollatorForSeq2Seq,
     HfArgumentParser,
     Trainer,
+    TrainerCallback,
     TrainingArguments,
     default_data_collator,
     set_seed,
@@ -38,6 +39,7 @@ class InputArguments:
     init_from: str | None = None
     attention_backend: str = "sdpa"
     attention_layout: str | None = None
+    moe_expert_backend: str = "eager"
 
 
 def tokenizer_definition(tokenizer) -> dict:
@@ -76,6 +78,50 @@ class PackedTokenTrainer(Trainer):
         if start_time is not None:
             logs.update(speed_metrics("train", start_time, num_tokens=self.state.num_input_tokens_seen))
         super().log(logs, start_time)
+
+
+class MoeBalanceCallback(TrainerCallback):
+    def __init__(self, trainer):
+        self.trainer = trainer
+
+    def on_step_end(self, args, state, control, model=None, **kwargs):
+        # Counts cover the entire accumulated optimizer step, including every rank.
+        counts = model.take_route_counts()
+        if counts is not None:
+            counts = self.trainer.accelerator.reduce(counts, reduction="sum")
+            model.update_expert_bias(counts[:, 1])
+            self.trainer._moe_log_counts += counts
+
+
+class MoeRoutingMetrics:
+    def __init__(self, **kwargs):
+        super().__init__(**kwargs)
+        self._moe_log_counts = 0
+        self.add_callback(MoeBalanceCallback(self))
+
+    def log(self, logs, start_time=None):
+        if "loss" in logs and isinstance(self._moe_log_counts, torch.Tensor):
+            counts = self._moe_log_counts.cpu()
+            self._moe_log_counts = 0
+            natural, dispatched, supervised = counts.unbind(dim=1)
+            logs["moe/natural_empty_slots"] = (natural == 0).sum().item()
+            logs["moe/dispatched_empty_slots"] = (dispatched == 0).sum().item()
+            logs["moe/supervised_empty_slots"] = (supervised == 0).sum().item()
+            for layer, (potential, actual, targets) in enumerate(zip(natural, dispatched, supervised, strict=True)):
+                share = actual / actual.sum().clamp_min(1)
+                logs[f"moe/layer_{layer}/natural_min_tokens"] = potential.min().item()
+                logs[f"moe/layer_{layer}/dispatched_min_tokens"] = actual.min().item()
+                logs[f"moe/layer_{layer}/supervised_min_tokens"] = targets.min().item()
+                logs[f"moe/layer_{layer}/dispatched_max_share"] = share.max().item()
+        super().log(logs, start_time)
+
+
+class MoeTrainer(MoeRoutingMetrics, Trainer):
+    pass
+
+
+class PackedMoeTrainer(MoeRoutingMetrics, PackedTokenTrainer):
+    pass
 
 
 def main() -> None:
@@ -140,9 +186,38 @@ def main() -> None:
     config_path = resume or inputs.model_config or inputs.init_from
     if not config_path:
         parser.error("--model_config is required when training from scratch")
+    from shiyan.moe import ShiyanMoeConfig, register_moe
+
+    register_moe()
     config = AutoConfig.from_pretrained(config_path, local_files_only=True)
-    if config.model_type != "qwen3":
-        parser.error("expected a native Transformers qwen3 model configuration")
+    use_moe = isinstance(config, ShiyanMoeConfig)
+    if inputs.moe_expert_backend not in {"eager", "grouped"}:
+        parser.error("--moe_expert_backend must be eager or grouped")
+    if inputs.moe_expert_backend == "grouped":
+        if not use_moe or training.device.type != "cuda" or not training.bf16:
+            parser.error("grouped expert projections require Shiyan MoE on CUDA with --bf16 true")
+        if torch.cuda.get_device_capability(training.device)[0] < 8:
+            parser.error("grouped expert projections require CUDA compute capability 8.0 or later")
+    if config.model_type != "qwen3" and not use_moe:
+        parser.error("expected a Qwen3 or Shiyan MoE model configuration")
+    source_config = (
+        AutoConfig.from_pretrained(source, local_files_only=True) if source and config_path != source else config
+    )
+    if source_config.model_type != config.model_type:
+        parser.error("model and checkpoint types differ; convert the dense checkpoint with scripts/upcycle_moe.py")
+    if use_moe:
+        if (source_config.num_experts, source_config.num_expert_groups) != (config.num_experts, config.num_expert_groups):
+            parser.error("the checkpoint and training configuration must use the same expert layout")
+        if training.deepspeed or training.fsdp:
+            parser.error("Shiyan MoE training currently uses DDP")
+        if training.ddp_find_unused_parameters is False:
+            parser.error("Shiyan MoE requires DDP unused-parameter detection")
+        training.ddp_find_unused_parameters = True
+        if training.gradient_checkpointing:
+            options = training.gradient_checkpointing_kwargs or {}
+            if options.get("use_reentrant"):
+                parser.error("Shiyan MoE requires non-reentrant gradient checkpointing")
+            training.gradient_checkpointing_kwargs = {**options, "use_reentrant": False}
     if inputs.attention_layout == "global":
         if source:
             parser.error("the global layout override is for fresh experiments")
@@ -157,7 +232,7 @@ def main() -> None:
     if not source:
         config.vocab_size = tokenizer_vocab_size
     elif config_path != source:
-        config.vocab_size = AutoConfig.from_pretrained(source, local_files_only=True).vocab_size
+        config.vocab_size = source_config.vocab_size
     if inputs.max_seq_length > 8192 and inputs.attention_backend != "flash_attention_2":
         parser.error("sequences longer than 8192 require --attention_backend flash_attention_2")
     for name in CONTROL:
@@ -183,6 +258,9 @@ def main() -> None:
     else:
         # Trainer restores the model and optimizer from a full resume checkpoint.
         model = AutoModelForCausalLM.from_config(**model_options)
+    if use_moe:
+        for layer in model.model.layers:
+            layer.mlp.expert_backend = inputs.moe_expert_backend
     reserved_ids = {vocab[token] for token in RESERVED_TOKENS if token in vocab}
     if reserved_ids:
         suppressed = reserved_ids.union(model.generation_config.suppress_tokens or ())
@@ -192,6 +270,9 @@ def main() -> None:
         model.generation_config.suppress_tokens = sorted(suppressed)
     if training.process_index == 0:
         print(f"Trainable parameters: {model.num_parameters(only_trainable=True):,}", flush=True)
+        if use_moe:
+            _, active = model.parameter_counts()
+            print(f"Active parameters per token: {active:,}", flush=True)
     training.prediction_loss_only = True
     callbacks = []
     if "swanlab" in training.report_to:
@@ -211,11 +292,11 @@ def main() -> None:
         data_collator = default_data_collator
     else:
         data_collator = DataCollatorForSeq2Seq(tokenizer, label_pad_token_id=-100)
-    trainer_class = Trainer
+    trainer_class = MoeTrainer if use_moe else Trainer
     if isinstance(train_data, PackedTokenDataset) and training.include_num_input_tokens_seen == "all":
         # Disable Trainer's per-microbatch token gather; the update still counts each input on every rank.
         training.include_num_input_tokens_seen = "no"
-        trainer_class = PackedTokenTrainer
+        trainer_class = PackedMoeTrainer if use_moe else PackedTokenTrainer
     trainer = trainer_class(
         model=model,
         args=training,

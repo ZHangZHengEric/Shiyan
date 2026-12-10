@@ -26,12 +26,14 @@ def packed_sliding_attention(
         shiyan_packed_pretrain
         and sliding_window
         and query.is_cuda
-        and query.dtype in (torch.bfloat16, torch.float16)
+        and value.dtype in (torch.bfloat16, torch.float16)
         and query.shape[-2] == key.shape[-2]
         and dropout == 0.0
         and not kwargs.get("output_attentions")
         and kwargs.get("head_mask") is None
     ):
+        # Q/K normalization can promote the projections to FP32 under autocast.
+        query, key = query.to(value.dtype), key.to(value.dtype)
         output = _compiled_flex_attention(
             query, key, value,
             block_mask=_sliding_mask(query.device, query.shape[-2], sliding_window),

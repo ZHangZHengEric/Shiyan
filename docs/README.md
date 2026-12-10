@@ -9,6 +9,7 @@
 | [reference/](reference/) | [基线设计](reference/decoder-only-baseline.md)，包括会话协议、输入输出示例、注意力布局和质量评测定义 |
 | [experiments/](experiments/) | [30M token 双卡预训练对照](experiments/pretraining-30m.md) · [同一 checkpoint 的服务器与桌面推理对照](experiments/inference-2500.md) · [RTX 5090 上的 BF16 与 FP8 延迟和生成速度](experiments/inference-bf16-fp8-26500.md) |
 | [Shiyan 3D](../model/shiyan-3d/) | [数据制备、训练与推理](shiyan-3d.md) · [冻结基线与实验归档](../experiments/shiyan-3d-scale/BASELINE.md) |
+| [Shiyan Video](shiyan-video.md) | [重建、视觉头与多步采样实验](experiments/shiyan-video/README.md) |
 
 ## 从清单追到代码
 

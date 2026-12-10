@@ -17,7 +17,7 @@ work=root/"manifests/stack-edu-sample-v1"
 work.mkdir(parents=True, exist_ok=True)
 source_revision="eeec5caac5cc3758a18f1d3ba4416837a9ba814c"
 raw=root/"raw/stack-edu"
-cache_dir=root/"prepared/token-shards-v1/stack-edu"
+cache_dir=root/"cache/pretrain/token-shards-v1/stack-edu"
 raw.mkdir(parents=True,exist_ok=True)
 cache_dir.mkdir(parents=True,exist_ok=True)
 accepted={"MIT","Apache-2.0","BSD-2-Clause","BSD-3-Clause","ISC","CC0-1.0","Unlicense"}

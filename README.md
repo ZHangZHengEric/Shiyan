@@ -1,12 +1,13 @@
 # 拾言 Shiyan
 
-拾言从一个可复现的中文结构化抽取任务出发，公开模型配置、数据制备方法、训练代码和推理测量条件。仓库同时维护语言模型和 3D 重建实验。
+拾言从一个可复现的中文结构化抽取任务出发，公开模型配置、数据制备方法、训练代码和推理测量条件。仓库同时维护语言模型、3D 重建和音视频生成实验。
 
 | 模型 | 研究方向 |
 | --- | --- |
 | [Shiyan](model/shiyan/) | 44.58M 参数的中文结构化抽取基线 |
 | [Shiyan-2](model/shiyan-2/) | 面向对话、工具调用与结构化抽取的共享底座 |
 | [Shiyan 3D](model/shiyan-3d/) | 从图片重建带颜色和材质的 3D 网格 |
+| [Shiyan Video](model/shiyan-video/) | 块级流式音视频生成；[当前模型设计](docs/shiyan-video.md) · [视觉重建实验](docs/experiments/shiyan-video/README.md) |
 
 [模型原理](docs/tutorials/parameter-budget.md) · [预训练复现](docs/experiments/pretraining-30m.md) · [部署与测速](docs/guides/inference.md) · [MIT 许可](LICENSE)
 

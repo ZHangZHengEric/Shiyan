@@ -1,6 +1,6 @@
 # 中英文 Agent 和无工具问答训练池 v2.3
 
-训练机 `rcrai-4090` 上的主池位于 `/gfs/zhangzheng/shiyan/agent-sft-v2.3/`。训练入口使用该目录下的 `train/` 与 `validation/`，参数为 `--sft_format agent`。同一个模板支持工具调用和普通对话。准备阶段保留完整上下文，未按现有 2K 长度截断。256K 在此处按 262,144 token 计量，模型的上下文扩展属于后续训练工作。
+训练机 `rcrai-4090` 将这次语料制备结果保存在 `/gfs/zhangzheng/shiyan/cache/sft/history/agent-sft-v2.3/`。当时的训练入口使用该目录下的 `train/` 与 `validation/`，参数为 `--sft_format agent`。同一个模板支持工具调用和普通对话。准备阶段保留完整上下文。256K 在此处按 262,144 token 计量。当前训练入口见 [Agent SFT 训练与验收](agent-sft-training.md)。
 
 ## 当前库存
 

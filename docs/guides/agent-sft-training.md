@@ -1,8 +1,6 @@
 # 拾言 Agent SFT 训练与验收
 
-当前 Shiyan 1 的 2K SFT 使用主语料与身份数据合并后的 token 缓存，训练入口见下文。v2、v2.1 等编号指历史语料快照。本页保留 v2.1 当时的验收统计。[当前缓存记录](../reference/agent-sft-token-cache-20261129.json)
-
-成对版本保留所有原会话，并为每场带思考的会话增加一份关闭思考的样本。原版和副本在同一训练或验证划分中。使用两种形式时，将下文的 `POOL` 设为 `/gfs/zhangzheng/shiyan/sft-paired-20261129/tokens`。仅使用本次新增的 off 副本时，将其设为同目录的 `derived-tokens`。两种入口均按整场长度选择样本。[成对版本统计](../reference/agent-sft-paired-20261129.json)
+正式 SFT 统一从 `/gfs/zhangzheng/shiyan/prepared/sft` 读取 `train` 和 `validation`。这套数据包含主语料、身份数据和成对会话。每场有思考的会话增加一份关闭思考的样本，两种形式留在同一划分中。训练按完整会话长度筛选样本。历史语料和制备结果见 `cache/sft/history`。[成对语料统计](../reference/agent-sft-paired-20261129.json)
 
 训练机 `rcrai-4090` 的 `agent-sft-v2.1/` 目录保留历史报告、配方和隔离记录。该快照验收时，消息和工具定义占 **24,204,363,977 字节（24.20 GB）**，训练 1,234,438 场，验证 12,451 场。每行是一场完整会话。[分片与哈希](../reference/agent-sft-v2-report.json) · [固定来源与许可](agent-sft.md)
 
@@ -64,7 +62,7 @@ completion = result[0, options["input_ids"].shape[1]:]
 从仓库根目录执行。环境需安装项目的训练依赖，将 `BASE_CHECKPOINT` 指向实际预训练检查点，`OUT` 指向新的训练输出目录。
 
 ```bash
-POOL=/gfs/zhangzheng/shiyan/sft-tokens-20gb-20261129
+POOL=/gfs/zhangzheng/shiyan/prepared/sft
 scripts/sft.sh --sft_format agent \
   --train_file "$POOL/train" --validation_file "$POOL/validation" \
   --tokenizer_dir /gfs/zhangzheng/shiyan/prepared/tokenizer-v1 \
