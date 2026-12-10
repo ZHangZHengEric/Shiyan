@@ -13,12 +13,21 @@ from shiyan_video.model import Config, DetailVideoCodec
 
 
 @torch.inference_mode()
-def evaluate(codec, video_dir, spec, directory, edge, motion_token=False):
+def evaluate(
+    codec,
+    video_dir,
+    spec,
+    directory,
+    edge,
+    motion_token=False,
+    motion_keyframe=False,
+    cold_start=False,
+):
     path = video_dir / spec["file"]
     start = spec["first_frame"]
     if start % 4:
         raise ValueError("reference clip must start on a four-frame block boundary")
-    warm = min(8, start)
+    warm = 0 if cold_start else min(8, start)
     raw = read_frames(path, start - warm, 72 + warm, native=True, max_edge=edge)
     frames = torch.from_numpy(raw).permute(0, 3, 1, 2).float() / 255
     grids, state = [], None
@@ -37,9 +46,12 @@ def evaluate(codec, video_dir, spec, directory, edge, motion_token=False):
             if motion_token:
                 from shiyan_video.motion_token import MotionPacket
 
-                encoder = MotionPacket(previous, older, codec)
+                keyframe = motion_keyframe and not warm and index == 2
+                encoder = MotionPacket(previous, older, codec, first_keyframe=keyframe)
                 token = encoder.encode(current, pixels[None])
-                restored = MotionPacket(previous, older, codec).decode(token)
+                restored = MotionPacket(
+                    previous, older, codec, first_keyframe=keyframe
+                ).decode(token)
             else:
                 token = history_coefficients.encode(current, previous, older)
                 restored = history_coefficients.decode(token, previous, older)
@@ -49,7 +61,7 @@ def evaluate(codec, video_dir, spec, directory, edge, motion_token=False):
                 (prediction, restored, previous),
             ):
                 tail = codec.decoder_state_from_tail(prev)
-                if index == 2 and start == 0:
+                if index == 2 and not warm:
                     tail.zero_()
                 dest.append(codec.decode_blocks(latent[:, None], tail)[0][0])
             older, previous = previous, restored if closed else current
@@ -79,7 +91,19 @@ def main():
         action="store_true",
         help="encode displacement explicitly in the 2048-float token",
     )
+    p.add_argument(
+        "--motion-keyframe",
+        action="store_true",
+        help="use a history-independent first token when needed",
+    )
+    p.add_argument(
+        "--cold-start",
+        action="store_true",
+        help="start the clip without either preceding grid",
+    )
     args = p.parse_args()
+    if args.motion_keyframe:
+        args.motion_token = True
     if args.motion_token and not args.frame_basis:
         p.error("--motion-token requires --frame-basis")
     torch.set_num_threads(4)
@@ -107,7 +131,14 @@ def main():
     for spec in json.loads(args.panels.read_text()):
         rows.extend(
             evaluate(
-                model, args.video_dir, spec, args.output, args.edge, args.motion_token
+                model,
+                args.video_dir,
+                spec,
+                args.output,
+                args.edge,
+                args.motion_token,
+                args.motion_keyframe,
+                args.cold_start,
             )
         )
     (args.output / "metrics.json").write_text(json.dumps(rows, indent=2))

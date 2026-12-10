@@ -156,6 +156,9 @@ def main(args, rank, world):
         codec = FrameSpatialCodec(basis).to(device).eval()
     if saved.get("motion_token", False):
         args.motion_token = True
+        args.history_token = True
+    if saved.get("motion_keyframe", False):
+        args.motion_keyframe = True
     if args.motion_token and basis is None:
         raise ValueError("the motion token requires a fitted spatial frame basis")
     weights = dict(saved["model"])
@@ -310,7 +313,8 @@ def main(args, rank, world):
                         with torch.no_grad(), torch.autocast("cuda", enabled=False):
                             if args.motion_token:
                                 from shiyan_video.motion_token import MotionPacket, MotionObservation
-                                layout = MotionPacket(prev, older, codec)
+                                layout = MotionPacket(prev, older, codec,
+                                    first_keyframe=args.motion_keyframe and lo == 0 and not warm)
                                 token = layout.encode(target, target_pixels.unflatten(0, (-1, FRAMES)))
                                 observation = MotionObservation(token, layout)
                             else:
@@ -629,6 +633,7 @@ def main(args, rank, world):
                             optimizer=optimizer.state_dict(),
                             random=states,
                             motion_token=args.motion_token,
+                            motion_keyframe=args.motion_keyframe,
                             frame_basis=basis,
                             history_token=args.history_token,
                             motion400=args.motion400,
@@ -665,7 +670,10 @@ if __name__ == "__main__":
     p.add_argument("--frame-basis", type=Path, help="start with an aligned independent-frame codec; embedded in saved checkpoints")
     p.add_argument("--evaluate-hand-panels", type=Path, help="evaluate fixed training crops against the original recording")
     p.add_argument("--motion-token", action="store_true", help="reserve continuous token components for local displacement")
+    p.add_argument("--motion-keyframe", action="store_true", help="encode the first block without a previous grid using intra-frame coefficients")
     a = p.parse_args()
+    if a.motion_keyframe:
+        a.motion_token = True
     if a.motion_token:
         a.history_token = True
     if a.frame_basis and not a.motion400:

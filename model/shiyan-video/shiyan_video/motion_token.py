@@ -1,5 +1,7 @@
 """A 2048-float reconstruction token combining local displacement and detail."""
 
+import math
+
 import torch
 from torch.nn import functional as F
 from .history_coefficients import ObservedGrid, _history_support, _transform
@@ -12,15 +14,77 @@ def _xy(h, w, device):
     return torch.stack((x, y), -1).float()
 
 
+class IntraPacket:
+    """Four frames encoded without history, using a size-dependent set of low frequencies."""
+
+    def __init__(self, codec, h, w):
+        self.codec = codec
+        device = codec.basis.device
+
+        def cosine_basis(size):
+            frequency = torch.arange(min(128, size), device=device)[:, None]
+            position = torch.arange(size, device=device) + 0.5
+            basis = (frequency * position * (math.pi / size)).cos() * math.sqrt(
+                2 / size
+            )
+            basis[0] *= math.sqrt(0.5)
+            return basis
+
+        self.rows, self.columns = cosine_basis(h), cosine_basis(w)
+        self.time = torch.tensor(
+            [
+                [0.5, 0.5, 0.5, 0.5],
+                [0.5, 0.5, -0.5, -0.5],
+                [2**-0.5, -(2**-0.5), 0, 0],
+                [0, 0, 2**-0.5, -(2**-0.5)],
+            ],
+            device=device,
+        )
+        self.color = torch.tensor(
+            [[1.0, 1.0, 1.0], [1.0, 0.0, -1.0], [1.0, -2.0, 1.0]], device=device
+        )
+        self.color = F.normalize(self.color, dim=1)
+        ny, nx = len(self.rows), len(self.columns)
+        fy = torch.arange(ny, device=device)[:, None] / h
+        fx = torch.arange(nx, device=device) / w
+        time_weight = self.time.new_tensor([1.0, 0.10, 0.04, 0.04])[:, None, None, None]
+        color_weight = self.color.new_tensor([1.0, 0.25, 0.25])[None, :, None, None]
+        priority = time_weight * color_weight / (fy.square() + fx.square() + 1e-7)
+        self.indices = priority.flatten().argsort(descending=True, stable=True)[:2048]
+        self.shape = (4, 3, ny, nx)
+
+    def encode(self, frames):
+        height, width = frames.shape[-2:]
+        frames = F.pad(
+            frames,
+            (0, self.columns.shape[1] - width, 0, self.rows.shape[1] - height),
+            mode="replicate",
+        )
+        bands = torch.einsum(
+            "ij,cl,jlhw->ichw", self.time, self.color, frames.float() - 0.5
+        )
+        coeff = self.rows @ bands @ self.columns.T
+        selected = coeff.flatten()[self.indices]
+        return F.pad(selected, (0, 2048 - len(selected)))
+
+    def decode(self, token):
+        coeff = token.new_zeros(self.shape, dtype=torch.float32)
+        coeff.flatten()[self.indices] = token[: len(self.indices)].float()
+        bands = self.rows.T @ coeff @ self.columns
+        pixels = torch.einsum("ij,cl,ichw->jlhw", self.time, self.color, bands) + 0.5
+        return self.codec.encode_blocks(pixels[None])[0][:, 0]
+
+
 class MotionPacket:
     """Derive all addresses from history. Only encode() sees the current block."""
 
-    def __init__(self, previous, older, codec):
+    def __init__(self, previous, older, codec, *, first_keyframe=False):
         self.codec = codec
         self.previous = previous.float()
         frames = codec.decode_blocks(self.previous[:, None])[0].float()
         self.last = frames[:, -1:]
         self.b, _, _, self.h, self.w = frames.shape
+        self.intra = IntraPacket(codec, self.h, self.w) if first_keyframe else None
         self.cy = max(1, round(self.h / 28))
         self.cx = max(1, round(self.w / 28))
         scores = (frames - frames[:, :1]).abs().mean((1, 2))[:, None]
@@ -118,20 +182,44 @@ class MotionPacket:
         values = self._match(current_frames)
         residual = _transform(current_grid.float() - self._anchor(values)).flatten(1)
         token = torch.cat((values, residual.gather(1, self.support)), 1)
-        return F.pad(token, (0, 2048 - token.shape[1]))
+        token = F.pad(token, (0, 2048 - token.shape[1]))
+        if self.intra is not None:
+            token[0] = self.intra.encode(current_frames[0])
+        return token
 
     def decode(self, token):
         if token.shape != (self.b, 2048):
             raise ValueError("expected one 2048-float motion token per block")
-        anchor = self._anchor(token[:, : self.n_flow])
+        values = token[:, : self.n_flow]
+        if self.intra is not None:
+            values = values.clone()
+            values[0].zero_()
+        anchor = self._anchor(values)
         residual = torch.zeros_like(anchor).reshape(self.b, -1)
         residual.scatter_(
             1, self.support, token[:, self.n_flow : self.n_flow + self.support.shape[1]]
         )
-        return anchor + _transform(residual.reshape_as(anchor), inverse=True)
+        output = anchor + _transform(residual.reshape_as(anchor), inverse=True)
+        if self.intra is not None:
+            output[:1] = self.intra.decode(token[0])
+        return output
 
 
 class MotionObservation(ObservedGrid):
     def __init__(self, token, layout):
         self.proxy = layout.decode(token)
         self.support = layout.support
+        self.intra = layout.intra
+
+    def velocity(self, proposed, initial_noise, gain):
+        velocity = super().velocity(proposed, initial_noise, gain)
+        if self.intra is not None:
+            base = self.proxy[:1] - initial_noise[:1]
+            change = (proposed[:1] - base) * gain
+            with torch.autocast("cuda", enabled=False):
+                # Remove observed low-frequency corrections. The spatial codec projects
+                # these pixels back into its representable subspace.
+                pixels = self.intra.codec.decode_blocks(change.float()[:, None])[0][0]
+                low = self.intra.decode(self.intra.encode(pixels))
+            velocity = torch.cat((base + change - low, velocity[1:]))
+        return velocity
