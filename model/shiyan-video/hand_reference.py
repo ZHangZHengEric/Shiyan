@@ -29,6 +29,8 @@ def score_hand(spec, source, first_frame, frames, destination):
     active = differences.abs() >= 5 / 255
     boundary = ((torch.arange(1, len(truth)) + first_frame) % 4 == 0)[:, None, None]
     motion_masks = {"motion": active & ~boundary, "boundary": active & boundary}
+    for part, mask in motion_masks.items():
+        metrics[part + "_pixels"] = int(mask.sum())
     for label, seq in zip(("input", "codec", "compressed"), frames, strict=True):
         ih, iw = seq.shape[-2:]
         # Fractions preserve half-pixel ROI boundaries across all resolution variants.
@@ -42,9 +44,8 @@ def score_hand(spec, source, first_frame, frames, destination):
             mode="bicubic",
             align_corners=False,
         ).clamp(0, 1)
-        metrics[label + "_native_db"] = float(
-            -10 * torch.log10((restored - truth).square().mean().clamp_min(1e-12))
-        )
+        rgb_mse = (restored - truth).square().mean(dim=1)
+        metrics[label + "_native_db"] = float(-10 * torch.log10(rgb_mse.mean().clamp_min(1e-12)))
         changes = restored.mean(1).diff(dim=0)
         for part, mask in motion_masks.items():
             predicted = changes[mask]
@@ -56,6 +57,9 @@ def score_hand(spec, source, first_frame, frames, destination):
                 F.cosine_similarity(predicted, actual, dim=0)
             )
             if actual.numel():
+                metrics[prefix + "_native_db"] = float(
+                    -10 * torch.log10(rgb_mse[1:][mask].mean().clamp_min(1e-12))
+                )
                 # A held frame scores 1. Perfectly matched signed changes score 0.
                 metrics[prefix + "_relative_error"] = float(
                     (predicted - actual).abs().sum() / energy
