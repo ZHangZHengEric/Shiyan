@@ -54,10 +54,10 @@ IKEA ASM 的 LACK 小边桌俯视录像按原始录像分组。训练 50 条、9
 
 ```bash
 torchrun --standalone --nproc-per-node=4 model/shiyan-video/train_reconstruction.py \
-  "$MANIFEST" "$CODEC" "$RUN" --init "$INIT" --seed-weights "$SEED" --steps 512
+  "$MANIFEST" "$CODEC" "$RUN" --init "$INIT" --seed-weights "$SEED" --steps 512 --max-edge 512
 
 torchrun --standalone --nproc-per-node=4 model/shiyan-video/train_reconstruction.py \
-  "$MANIFEST" "$CODEC" "$RUN/eval" --init "$RUN/checkpoint-512.pt" --evaluate-all
+  "$MANIFEST" "$CODEC" "$RUN/eval" --init "$RUN/checkpoint-512.pt" --evaluate-all --max-edge 512
 ```
 
 ### 第 512 步实测结果
@@ -90,3 +90,26 @@ torchrun --standalone --nproc-per-node=4 model/shiyan-video/train_reconstruction
 2. 冻结视觉头和解码器，比较压缩器输出的 2048 维条件与逐块用真值优化的 2048 维条件。二者的提升量给出压缩器在当前读出器上的可回收误差。局部优化仍差时，加入带位置的当前块条件做诊断；正式生成时，这部分条件必须可由前序预测或来自合法参考图。
 3. 如果读出器有余量，先试更强的位置敏感压缩器。若条件信息充分仍画不清，优先扩大视觉头中分辨率的空间与时间交互，用原 104M 头对照 200–300M 候选，保持相同数据、训练预算和推理调用次数。分别记录手部方向、块内三组帧差、全图 PSNR 和毫秒/块。
 4. 2B 或 5B 的总参数预算要另记录每块主干激活参数和视觉头调用次数。当前 90 分钟装配视频可验证重建与拟合。涉及通用场景和首块生成时，还需在多场景数据上分别评估生成质量及延迟。
+
+## 长边和视觉头容量对照
+
+重建训练及评估现默认长边上限 1024 像素。横屏 1920×1080 进入模型时为 1024×576，较小的原片保留原尺寸。每块仍含 4 帧。对于同一训练片段和同一验证片段各 72 帧，固定 codec、裁剪视野和原片参照，按原片坐标比较解码加修复后的手部 RGB PSNR。
+
+| 输入长边 | 训练片段手部 dB | 验证片段手部 dB |
+|---|---:|---:|
+| 512 | 25.01 | 20.31 |
+| 768 | 25.37 | 22.07 |
+| 1024 | 28.39 | 24.56 |
+
+使用 104M 视觉头联合训练压缩器和视觉头，单卡每步 128 块，各运行三个 optimizer step。取后两步计时，512 为 3.91 秒/步、峰值预留 4488 MiB，1024 为 9.33 秒/步、11422 MiB。这个短测只验证显存和吞吐。
+
+固定第 512 步网络，允许各块利用真值优化自己的 2048 维条件 96 次，其他条件及噪声固定。每个划分抽 12 块。在四步采样下，训练 PSNR 从 34.410 到 34.432 dB，验证从 30.579 到 30.702 dB。同解码路径的真实网格分别为 38.807 和 38.202 dB。
+
+视觉头容量实验均从同一第 512 步检查点开始，长边 512，冻结压缩器与编解码器，各自单卡训练 64 步、每步 128 块。扩大版在 4 帧各自的 6×8 粗网格上加入 7 层宽 1536 的时空注意力并融合细网格特征，零初始化残差出口。复现时使用单进程 torchrun，指定同一基础模型和第 512 步重建权重，传入 `--capacity-pilot control` 或 `--capacity-pilot large` 并设置 `--steps 64 --max-edge 512`。
+
+| 视觉头 | Train 四步 dB | Dev 四步 dB | Dev 四步头耗时 ms/块 | 训练秒/步 |
+|---|---:|---:|---:|---:|
+| 104.34M | 33.539 | 30.139 | 4.79 | 3.83 |
+| 304.58M | 33.538 | 30.138 | 12.61 | 4.32 |
+
+每个划分固定评估 384 块。验证手部裁剪在导出样片上计算亮度 PSNR，四步分别为 24.487 和 24.492 dB。短预算下扩大粗网格分支的收益很小，后续保留 104M 头并优先使用长边 1024。该实验只涉及真实当前块压缩重建。[全部采样指标](visual-capacity.tsv) · [104M 曲线](https://swanlab.cn/@qiaoba/shiyan-video/runs/uxj99wqj) · [305M 曲线](https://swanlab.cn/@qiaoba/shiyan-video/runs/hvmg48k6)

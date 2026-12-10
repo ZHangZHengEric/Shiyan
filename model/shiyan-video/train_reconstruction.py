@@ -154,10 +154,23 @@ def main(args, rank, world):
         weights["flow.seed_velocity.seed_weights"] = torch.load(
             args.seed_weights, weights_only=True, map_location="cpu"
         )
+    expanded = "flow.space_time.out.weight" in weights
+    if expanded or args.capacity_pilot == "large":
+        from shiyan_video.capacity_head import attach
+
+        if expanded and args.capacity_pilot != "large":
+            raise ValueError("this checkpoint requires --capacity-pilot large")
+        if expanded:
+            attach(flow)
     module.load_state_dict(weights, strict=True)
+    if args.capacity_pilot == "large" and not expanded:
+        attach(flow)
+    if args.capacity_pilot:
+        module.compressor.eval().requires_grad_(False)
+        emit(event="head_size", arm=args.capacity_pilot, parameters=sum(p.numel() for p in flow.parameters()))
     module.repair.eval().requires_grad_(False)
     optimizer = torch.optim.AdamW(
-        list(flow.parameters()) + list(module.compressor.parameters()), lr=3e-5, fused=True
+        [p for m in (flow, module.compressor) for p in m.parameters() if p.requires_grad], lr=3e-5, fused=True
     )
     checkpoint_step = saved["step"]
     del weights
@@ -183,7 +196,7 @@ def main(args, rank, world):
             warm = int(first > 0)
             source = args.manifest.parent / rows[row]["file"]
             raw = read_frames(
-                source, (first - warm) * FRAMES, (count + warm) * FRAMES, native=True, max_edge=512
+                source, (first - warm) * FRAMES, (count + warm) * FRAMES, native=True, max_edge=args.max_edge
             )
             ref, grids, warm_grid = encode_part(raw, warm)
             locations = grids.shape[1] * grids.shape[2]
@@ -390,6 +403,7 @@ def main(args, rank, world):
             stage="packed",
             ranks=world,
             length=LENGTH,
+            max_edge=args.max_edge,
             epochs=args.steps / steps_per_epoch,
             blocks_per_update=LENGTH * world,
             unique_tokens_per_epoch=unique,
@@ -434,7 +448,7 @@ def main(args, rank, world):
         return
     dist.barrier()
     for epoch in range((args.steps + steps_per_epoch - 1) // steps_per_epoch):
-        data, _, _ = packs(manifest["train"], 9013 + epoch, world)
+        data, _, _ = packs(manifest["train"], (8431 if args.capacity_pilot else 9013) + epoch, world)
         for pack in data[rank::world]:
             step += 1
             optimizer.zero_grad(set_to_none=True)
@@ -480,6 +494,7 @@ def main(args, rank, world):
                             model=module.state_dict(),
                             optimizer=optimizer.state_dict(),
                             random=states,
+                            max_edge=args.max_edge,
                             input_width=2048,
                             pack_length=LENGTH,
                         ),
@@ -502,7 +517,11 @@ if __name__ == "__main__":
     p.add_argument("--init", required=True, type=Path, help="initial reconstruction checkpoint")
     p.add_argument("--seed-weights", type=Path, help="seed branch to import with an older velocity head")
     p.add_argument("--evaluate-all", action="store_true", help="score --init on both complete splits")
+    p.add_argument("--capacity-pilot", choices=("control", "large"), help="freeze the compressor for the matched visual-head comparison")
+    p.add_argument("--max-edge", type=int, default=1024, help="limit the longer input edge in training and evaluation, preserving aspect ratio")
     a = p.parse_args()
+    if a.max_edge <= 0:
+        p.error("--max-edge must be positive")
     rank = int(os.environ["LOCAL_RANK"])
     world = int(os.environ["WORLD_SIZE"])
     torch.cuda.set_device(rank)
