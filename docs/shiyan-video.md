@@ -15,6 +15,8 @@
 
 第二种输入配合逐帧空间编解码器使用。每个 `16 × 16` RGB 区域投影到 256 个由训练录像拟合的正交方向，四帧合成每格 1024 维。首块没有历史时，2048 个数传送四帧自身的低频时空系数。这两条重建路径都读取真实当前块。将条件改由时间主干预测后的生成质量，需要独立评估。[逐帧编解码器](../model/shiyan-video/shiyan_video/spatial_codec.py) · [2048 维位移与残差](../model/shiyan-video/shiyan_video/motion_token.py)
 
+在固定训练片段上还有一种可选的 2048 维读出。编码端根据当前块的重建误差分配大小不同的位移区域和局部残差，区域坐标也计入预算。接收端将历史纹理按传来的位移移动，再填入残差，可沿用上面的视觉速度头修正未传递的系数。命令行会校验每个指定块都有独立的 BF16 传输记录。这条路径目前用于区分布局和视觉头对重建质量的影响。[准备传输记录](../model/shiyan-video/prepare_motion_packets.py) · [读出实现](../model/shiyan-video/shiyan_video/adaptive_packet.py)
+
 ## 104M 基线的一个块
 
 ```mermaid

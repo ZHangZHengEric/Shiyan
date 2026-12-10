@@ -203,6 +203,17 @@
 
 “当前局部残差”在 16×16 区域传递 4、12 或 24 个时空系数，其坐标、长度和值都计入预算；共享基由另外 47 条训练录像拟合。表内四行均直接解码，且每块提供真实历史。坐标、区域尺度与记录长度具有离散含义，时间主干能否自回归预测这样的结构仍需验证。[每组手部方向、幅度和跨块误差](motion-field-resolution.tsv)
 
+在 `model/shiyan-video` 目录中可用以下命令复现第三行及其神经修正对照。`FRAME_BASIS` 为冻结的逐帧空间基，`FOUNDATION` 为基础模型，`CORRECTED` 为含逐帧 codec 和运动 token 标记的联合重建检查点。生成包时使用 OpenCV DIS；也可以用 `--flow-directory` 复用预先计算的位移。`prepare_motion_packets.py` 默认从训练录像重新拟合 32 维局部残差基，排除手部面板所用的所有录像。
+
+```bash
+python prepare_motion_packets.py "$MANIFEST" "$PANELS" "$FRAME_BASIS" packets.pt
+torchrun --standalone --nproc-per-node=1 train_reconstruction.py \
+  "$MANIFEST" "$FOUNDATION" hand-panels --init "$CORRECTED" --motion400 --history-token \
+  --evaluate-hand-panels "$PANELS" --evaluate-adaptive-packets packets.pt
+```
+
+加 `--evaluate-observation-only` 可用同一检查点的解码器直接还原接收到的网格。评估程序要求每段的 18 个块均有传输记录，检查所有块都实际走过该路径。正式 256 步四卡训练使用历史决定位置的表示，自适应方块在独立的手部对照中评估。
+
 ## 原片像素中心对齐后的逐帧 codec
 
 将同一组冻结的空间基直接用于三个分辨率，每档均对照原生 1920×1080 录像。下表只计入块内手部发生变化的像素。模型未经过 2048 维压缩或流匹配。每格为三段原片各自的 PSNR。

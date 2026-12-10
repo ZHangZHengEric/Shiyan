@@ -249,6 +249,38 @@ def main(args, rank, world):
     torch.cuda.manual_seed(1819 + rank)
     del saved
     manifest = json.loads(args.manifest.read_text())
+    packets = {}
+    evaluated_packets = set()
+    if args.evaluate_adaptive_packets:
+        from shiyan_video.adaptive_packet import AdaptiveObservation, PacketBatch
+
+        bundle = torch.load(args.evaluate_adaptive_packets, weights_only=True, map_location="cpu")
+        packets = bundle["packets"]
+        packet_basis = bundle["basis"].float().to(device)
+        if not args.motion_token or packet_basis.shape != (1024, 32):
+            raise ValueError("adaptive packet evaluation requires a motion-token checkpoint and a 1024 by 32 basis")
+        expected_packets = {
+            (spec["file"], spec["first_frame"] + FRAMES*j)
+            for spec in json.loads(args.evaluate_hand_panels.read_text()) for j in range(72 // FRAMES)
+        }
+        if not expected_packets or {(name, t) for name, blocks in packets.items() for t in blocks} != expected_packets:
+            raise ValueError("packets must cover exactly the 72 frames of every requested panel")
+
+    def read_motion(prev, older, target, pixels, first_keyframe, overrides):
+        from shiyan_video.motion_token import MotionPacket, MotionObservation
+
+        if overrides:
+            rows = []
+            for j in range(len(prev)):
+                if j in overrides:
+                    row = AdaptiveObservation(overrides[j], prev[j:j+1], codec, packet_basis)
+                else:
+                    row = read_motion(prev[j:j+1], older[j:j+1], target[j:j+1], pixels[j:j+1],
+                                      first_keyframe and j == 0, {})
+                rows.append(row)
+            return PacketBatch(rows)
+        layout = MotionPacket(prev, older, codec, first_keyframe=first_keyframe)
+        return MotionObservation(layout.encode(target, pixels), layout)
 
     def encode_part(raw, warm):
         reference = device_frames(raw[:1]).expand(-1, FRAMES, -1, -1, -1)
@@ -336,11 +368,17 @@ def main(args, rank, world):
                         older = torch.cat((older_first, prev[:-1]))
                         with torch.no_grad(), torch.autocast("cuda", enabled=False):
                             if args.motion_token:
-                                from shiyan_video.motion_token import MotionPacket, MotionObservation
-                                layout = MotionPacket(prev, older, codec,
-                                    first_keyframe=args.motion_keyframe and lo == 0 and not warm)
-                                token = layout.encode(target, target_pixels.unflatten(0, (-1, FRAMES)))
-                                observation = MotionObservation(token, layout)
+                                overrides = {}
+                                if source.name in packets:
+                                    for j in range(hi - lo):
+                                        frame = (first + lo + j) * FRAMES
+                                        if frame in packets[source.name]:
+                                            overrides[j] = packets[source.name][frame]
+                                            evaluated_packets.add((source.name, frame))
+                                observation = read_motion(
+                                    prev, older, target, target_pixels.unflatten(0, (-1, FRAMES)),
+                                    args.motion_keyframe and lo == 0 and not warm, overrides,
+                                )
                             else:
                                 token = encode(target.float(), prev.float(), older.float())
                                 observation = ObservedGrid(token, prev.float(), older.float())
@@ -577,6 +615,14 @@ def main(args, rank, world):
                                 images, args.output / f"train-{idx}")
             emit(event="train_hand_panel", step=checkpoint_step, pack=idx,
                  observation_only=args.evaluate_observation_only, **scores)
+        if args.evaluate_adaptive_packets:
+            gathered = [None] * world
+            dist.all_gather_object(gathered, evaluated_packets)
+            seen = set().union(*gathered)
+            if seen != expected_packets:
+                raise ValueError(f"evaluated {len(seen)} of {len(expected_packets)} adaptive packets")
+            if rank == 0:
+                emit(event="matched_packets", blocks=len(seen), bytes_per_block=4096)
         return
     if args.evaluate_all:
         module.eval()
@@ -702,6 +748,8 @@ if __name__ == "__main__":
     p.add_argument("--evaluate-hand-panels", type=Path, help="evaluate fixed training crops against the original recording")
     p.add_argument("--evaluate-observation-only", action="store_true",
                    help="decode the measured grid with the checkpoint decoder, bypassing learned flow corrections")
+    p.add_argument("--evaluate-adaptive-packets", type=Path,
+                   help="evaluate independently encoded motion and local residual packets on the named hand clips")
     p.add_argument("--motion-token", action="store_true", help="reserve continuous token components for local displacement")
     p.add_argument("--motion-keyframe", action="store_true", help="encode the first block without a previous grid using intra-frame coefficients")
     a = p.parse_args()
@@ -709,8 +757,8 @@ if __name__ == "__main__":
         a.motion_token = True
     if a.motion_token:
         a.history_token = True
-    if a.evaluate_observation_only and not (a.evaluate_hand_panels and a.history_token):
-        p.error("--evaluate-observation-only requires --evaluate-hand-panels and --history-token")
+    if (a.evaluate_observation_only or a.evaluate_adaptive_packets) and not (a.evaluate_hand_panels and a.history_token):
+        p.error("observation ablations require --evaluate-hand-panels and --history-token")
     if a.frame_basis and not a.motion400:
         p.error("--frame-basis requires --motion400")
     if a.history_token and not a.motion400:
