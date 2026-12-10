@@ -387,6 +387,9 @@ def main(args, rank, world):
                         velocity = velocity_field(z, t, eps)
                         fm = F.mse_loss(velocity, truth - eps)
                         pred = z + (1 - t[:, None, None, None]) * velocity
+                    elif args.evaluate_observation_only:
+                        pred = observation.proxy
+                        fm = F.mse_loss(pred.float(), target.float())
                     else:
                         noise = (
                             torch.randn(target.shape, device=device, dtype=context.dtype, generator=generator)
@@ -572,7 +575,8 @@ def main(args, rank, world):
             images = tuple(torch.cat(parts)[:72] for parts in zip(*frames, strict=True))
             scores = score_hand(spec, args.manifest.parent / rows[row]["file"], (first + offset) * FRAMES,
                                 images, args.output / f"train-{idx}")
-            emit(event="train_hand_panel", step=checkpoint_step, pack=idx, **scores)
+            emit(event="train_hand_panel", step=checkpoint_step, pack=idx,
+                 observation_only=args.evaluate_observation_only, **scores)
         return
     if args.evaluate_all:
         module.eval()
@@ -696,6 +700,8 @@ if __name__ == "__main__":
     p.add_argument("--history-token", action="store_true", help="use 2048 continuous residual measurements with a data-consistent flow readout")
     p.add_argument("--frame-basis", type=Path, help="start with an aligned independent-frame codec; embedded in saved checkpoints")
     p.add_argument("--evaluate-hand-panels", type=Path, help="evaluate fixed training crops against the original recording")
+    p.add_argument("--evaluate-observation-only", action="store_true",
+                   help="decode the measured grid with the checkpoint decoder, bypassing learned flow corrections")
     p.add_argument("--motion-token", action="store_true", help="reserve continuous token components for local displacement")
     p.add_argument("--motion-keyframe", action="store_true", help="encode the first block without a previous grid using intra-frame coefficients")
     a = p.parse_args()
@@ -703,6 +709,8 @@ if __name__ == "__main__":
         a.motion_token = True
     if a.motion_token:
         a.history_token = True
+    if a.evaluate_observation_only and not (a.evaluate_hand_panels and a.history_token):
+        p.error("--evaluate-observation-only requires --evaluate-hand-panels and --history-token")
     if a.frame_basis and not a.motion400:
         p.error("--frame-basis requires --motion400")
     if a.history_token and not a.motion400:
