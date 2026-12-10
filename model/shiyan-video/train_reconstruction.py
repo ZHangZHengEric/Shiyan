@@ -49,6 +49,30 @@ def emit(**row):
     print(json.dumps(row), flush=True)
 
 
+def motion_region_errors(mask, target, compressed, direct):
+    """Accumulate RGB pixel error on frames 2–4, at positions selected by true frame changes."""
+    moving = mask.sum(dtype=torch.float64)
+    sums = [moving, moving.new_tensor(mask.numel()) - moving]
+    for images in (compressed, direct):
+        error = (images.float().clamp(0, 1) - target).unflatten(0, (-1, FRAMES))[:, 1:]
+        squared = error.square().mean(dim=2)
+        sums.extend(((squared * mask).sum(dtype=torch.float64),
+                     (squared * ~mask).sum(dtype=torch.float64)))
+    return torch.stack(sums)
+
+
+def motion_region_metrics(sums):
+    moving, static, comp_move, comp_static, direct_move, direct_static = sums.tolist()
+    return {
+        "moving_pixels": int(moving),
+        "static_pixels": int(static),
+        "moving_psnr": db(comp_move / moving) if moving else None,
+        "static_psnr": db(comp_static / static) if static else None,
+        "codec_moving_psnr": db(direct_move / moving) if moving else None,
+        "codec_static_psnr": db(direct_static / static) if static else None,
+    }
+
+
 def packs(rows, seed, multiple):
     order = list(range(len(rows)))
     random.Random(seed).shuffle(order)
@@ -238,7 +262,7 @@ def main(args, rank, world):
         return ref, torch.cat(grids)[warm:], grids[0][0:1].to(device) if warm else None
 
     def run_pack(pack, rows, training, preview=None, calls=2):
-        totals = torch.zeros(14, device=device, dtype=torch.float64)
+        totals = torch.zeros(20 if args.evaluate_all else 14, device=device, dtype=torch.float64)
         sampled_frames = 0
         for row, first, count in spans(pack):
             warm = int(first > 0)
@@ -421,6 +445,8 @@ def main(args, rank, world):
                     if not training:
                         totals[3] += (pix.clamp(0, 1) - target_pixels).square().mean() * (hi - lo)
                         totals[4] += (direct.clamp(0, 1) - target_pixels).square().mean() * (hi - lo)
+                        if args.evaluate_all:
+                            totals[14:] += motion_region_errors(m, target_pixels, pix, direct)
                         if (
                             preview is not None
                             and (row, first) == preview[0]
@@ -555,7 +581,7 @@ def main(args, rank, world):
             if padding:
                 checks[-1] = checks[-1][:-padding]
             for calls in args.evaluate_calls:
-                acc = torch.zeros(14, device=device, dtype=torch.float64)
+                acc = torch.zeros(20, device=device, dtype=torch.float64)
                 for i in range(rank, len(checks), world):
                     with torch.no_grad():
                         acc += run_pack(checks[i], manifest[split], False, calls=calls)
@@ -570,6 +596,7 @@ def main(args, rank, world):
                         blocks=int(acc[2]),
                         psnr=db(float(acc[3] / acc[2])),
                         codec_psnr=db(float(acc[4] / acc[2])),
+                        **motion_region_metrics(acc[14:]),
                         temporal_l1=float(acc[5] / acc[2]),
                         amp=float(acc[7] / acc[8]),
                         cos=float(acc[9] / (acc[10] * acc[11]).sqrt()),
