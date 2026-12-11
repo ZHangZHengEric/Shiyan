@@ -1,0 +1,4 @@
+frame_groups	mean_directions_per_group	stored_values	n_train_blocks	hand_psnr_db	train_motion_psnr_db	train_full_psnr_db	hand_edge_width_px	hand_grid_error_u8	hand_static_boundary_flicker_u8
+1	32	94973952	850	32.953303	32.61905	42.901419	2.081865	4.18101	3.45171
+2	27	96204288	850	32.804999	32.548179	42.892914	2.086267	4.319019	3.462213
+4	20	95084544	850	32.500135	32.381756	42.846466	2.09558	4.569616	3.497068

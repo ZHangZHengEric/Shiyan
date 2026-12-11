@@ -33,7 +33,7 @@ class Receiver:
         self.bias = dc.codec.basis.sum((1, 2, 3))
         self.pos = torch.arange(2304, device="cuda").reshape(36, 64)
 
-    def grid(self, values, bounds):
+    def regional_grid(self, values):
         x, y, r, b = self.box
         with torch.autocast("cuda", torch.bfloat16):
             pred = self.region.decode(
@@ -54,9 +54,13 @@ class Receiver:
             delta, (x // 16, 64 - (r + 15) // 16, y // 16, 36 - (b + 15) // 16)
         )
         delta = delta + values[4:8, None, None, None] * self.bias[None, :, None, None]
+        return delta.permute(2, 3, 0, 1).reshape(36, 64, 1024)
+
+    def grid(self, values, bounds):
+        delta = self.regional_grid(values)
         sx, sy, ex, ey = bounds
         pos = self.pos[sy:ey, sx:ex].reshape(-1)
-        local = delta[:, :, sy:ey, sx:ex].permute(2, 3, 0, 1).reshape(-1, 1024)
+        local = delta[sy:ey, sx:ex].reshape(-1, 1024)
         with torch.autocast("cuda", torch.bfloat16):
             out = self.head(
                 torch.cat((self.history[pos], local), -1),
