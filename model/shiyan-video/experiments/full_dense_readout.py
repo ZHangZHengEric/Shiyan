@@ -106,8 +106,8 @@ def factor(covariance, cross, rank, ridge):
     return {key: torch.cat(v) for key, v in data.items()}
 
 
-def merge_ranks(a):
-    for key in METHODS:
+def merge_ranks(a, methods=METHODS):
+    for key in methods:
         paths = [a.data / f"{a.out.name}-{key}-{i}.pt" for i in range(a.shards)]
         parts = [torch.load(f, weights_only=True, mmap=True) for f in paths]
         assert parts[0]["first"] == 0 and parts[-1]["stop"] == 2304
@@ -205,11 +205,11 @@ def read_matrices(out, method, shards):
     return tuple(torch.cat([x[k] for x in saved]).cuda() for k in ("left", "right"))
 
 
-def write_panels(captures, output):
+def write_panels(captures, output, methods=METHODS):
     for i, sequence in captures.items():
         assert len(sequence) == 17
         ordered = [sequence[j] for j in range(17)]
-        for key in METHODS:
+        for key in methods:
             out = output / key
             out.mkdir(exist_ok=True)
             np.savez_compressed(
@@ -236,6 +236,21 @@ def score(a, c, prior, base, state, dc):
         }
     else:
         matrices = {k: read_matrices(a.out, k, a.shards) for k in METHODS}
+
+    def predict(code, hist, z, pos):
+        gate = DensePacketReadout.activity(z, hist[..., -256:])[..., None]
+        for key, features in conditions(code, hist, z, pos, state):
+            if a.adaptive:
+                delta = matrices[key](features)
+            else:
+                to_coefficients, to_grid = matrices[key]
+                delta = (features @ to_coefficients.float()) @ to_grid.float()
+            yield key, z + delta * gate
+
+    score_dataset(a, c, prior, base, dc, METHODS, predict)
+
+
+def score_dataset(a, c, prior, base, dc, methods, predict, measure_temporal=False):
     datadir = a.out / "scores"
     datadir.mkdir(exist_ok=True)
     ds = Segments(a.manifest, c.rows, a.shard, a.shards, datadir)
@@ -271,15 +286,14 @@ def score(a, c, prior, base, state, dc):
             ids = np.arange(begin + off, begin + off + len(target))
             code, hist, z = base_grid(c, prior, base, ids, positions, pos)
             grids = dict(initial=z, codec=on_gpu(c.grids[ids]).transpose(0, 1))
-            gate = DensePacketReadout.activity(z, hist[..., -256:])[..., None]
-            for key, features in conditions(code, hist, z, pos, state):
-                if a.adaptive:
-                    delta = matrices[key](features)
-                else:
-                    to_coefficients, to_grid = matrices[key]
-                    delta = (features @ to_coefficients.float()) @ to_grid.float()
-                grids[key] = z + delta * gate
+            grids.update(predict(code, hist, z, pos))
             mask = target.mean(2).diff(dim=1).abs() >= 5 / 255
+            if measure_temporal:
+                gt_change = target.diff(dim=1).permute(0, 1, 3, 4, 2)[mask]
+                energy = gt_change.square().sum(dtype=torch.float64).item()
+                stats["target_change_power"] = (
+                    stats.get("target_change_power", 0) + energy
+                )
             stats["blocks"] += len(ids)
             stats["pixels"] += target.numel() // 3
             stats["moving"] += int(mask.sum())
@@ -287,6 +301,16 @@ def score(a, c, prior, base, state, dc):
                 decoded = dc.decode(
                     grid.transpose(0, 1).reshape(-1, 36, 64, 1024)
                 ).reshape_as(target)
+                if measure_temporal:
+                    change = decoded.diff(dim=1).permute(0, 1, 3, 4, 2)[mask]
+                    for field, value in (
+                        ("change_power", change.square()),
+                        ("change_dot", change * gt_change),
+                    ):
+                        tag = f"{key}_{field}"
+                        stats[tag] = (
+                            stats.get(tag, 0) + value.sum(dtype=torch.float64).item()
+                        )
                 sq = (decoded - target).square().mean(2)
                 for suffix, val in [("full", sq), ("motion", sq[:, 1:][mask])]:
                     metric = key + "_" + suffix
@@ -314,7 +338,7 @@ def score(a, c, prior, base, state, dc):
                     )
         if start + len(rgb) + (1 - first) == row["blocks"]:
             assert stats["blocks"] == row["blocks"] - 1
-            write_panels(captures, a.out)
+            write_panels(captures, a.out, methods)
             captures.clear()
             done = datadir / f"record-{record}.json"
             temp = done.with_suffix(".tmp")
@@ -323,7 +347,7 @@ def score(a, c, prior, base, state, dc):
             print("scored", record, stats["blocks"], flush=True)
 
 
-def summarize(out, rows):
+def summarize(out, rows, methods=METHODS):
     import swanlab
 
     totals = {}
@@ -337,7 +361,7 @@ def summarize(out, rows):
             if key != "file":
                 totals[key] = totals.get(key, 0) + value
     scores = {}
-    for k in ("initial", "codec", *METHODS):
+    for k in ("initial", "codec", *methods):
         scores[k] = {
             suffix: 10 * math.log10(totals[count] / totals[k + "_" + suffix])
             for suffix, count in [
@@ -358,7 +382,7 @@ def summarize(out, rows):
             {
                 f"record/{k}_motion_db": 10
                 * math.log10(result["moving"] / result[k + "_motion"])
-                for k in ("initial", "codec", *METHODS)
+                for k in ("initial", "codec", *methods)
             },
             step=i + 1,
         )
@@ -366,8 +390,28 @@ def summarize(out, rows):
         {f"train/{k}_{m}_db": v for k, ms in scores.items() for m, v in ms.items()},
         step=len(rows) + 1,
     )
+    temporal = {}
+    if "target_change_power" in totals:
+        gt = totals["target_change_power"]
+        for name in scores:
+            power = totals[name + "_change_power"]
+            dot = totals[name + "_change_dot"]
+            temporal[name] = dict(
+                change_rms_ratio=math.sqrt(power / gt),
+                change_cosine=dot / math.sqrt(power * gt) if power else 0.0,
+            )
+        swanlab.log(
+            {
+                f"train/{k}_{metric}": v
+                for k, ms in temporal.items()
+                for metric, v in ms.items()
+            },
+            step=len(rows) + 2,
+        )
     swanlab.finish()
-    (out / "summary.json").write_text(json.dumps(dict(totals=totals, scores=scores)))
+    (out / "summary.json").write_text(
+        json.dumps(dict(totals=totals, scores=scores, temporal=temporal))
+    )
     print(scores, flush=True)
 
 
