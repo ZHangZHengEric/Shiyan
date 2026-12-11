@@ -8,6 +8,7 @@ import cv2
 import numpy as np
 import torch
 
+from patch_motion import PatchMotion
 from pretrain_visual import read_frames
 from region_codec import RegionCodec
 from score_sharp_packet import DisplayCodec, rgba
@@ -29,9 +30,13 @@ def score_recording(path, frames, net, codec):
             )
             grid = codec.codec.encode_blocks(hist_tensor[None])[0][0]
             hist = rgba(codec.decode(grid, False))
-            wire = transmit(net, hist, cur)
-            recon = receive(net, hist, wire)
-            pred = codec.decode(codec.codec.encode_blocks(recon[None])[0][0])
+            if isinstance(net, PatchMotion):
+                wire = net.encode(cur, hist)
+                pred = codec.project(net.decode(wire, hist))
+            else:
+                wire = transmit(net, hist, cur)
+                recon = receive(net, hist, wire)
+                pred = codec.decode(codec.codec.encode_blocks(recon[None])[0][0])
             truth = (
                 torch.as_tensor(cur, device="cuda").permute(0, 3, 1, 2).float() / 255
             )
@@ -62,13 +67,23 @@ def main():
     p.add_argument("--split", choices=["train", "validation"], required=True)
     p.add_argument("--shard", type=int, default=0)
     p.add_argument("--shards", type=int, default=1)
+    p.add_argument(
+        "--patch-motion",
+        action="store_true",
+        help="Score native history patches and DCT residuals; the neural weights argument is unused.",
+    )
     a = p.parse_args()
     a.output.mkdir(exist_ok=True, parents=True)
     cv2.setNumThreads(1)
     torch.set_num_threads(1)
     codec = DisplayCodec(a.codec, "cuda")
-    net = RegionCodec().cuda().eval()
-    net.load_state_dict(torch.load(a.weights, map_location="cpu", weights_only=True))
+    if a.patch_motion:
+        net = PatchMotion()
+    else:
+        net = RegionCodec().cuda().eval()
+        net.load_state_dict(
+            torch.load(a.weights, map_location="cpu", weights_only=True)
+        )
     files = json.loads(a.manifest.read_text())[a.split]
     with torch.inference_mode():
         for record in files[a.shard :: a.shards]:
