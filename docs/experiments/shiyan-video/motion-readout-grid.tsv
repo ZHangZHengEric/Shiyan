@@ -1,0 +1,10 @@
+clip	method	period_input_pixels	on_boundary_rgb_gradient_error_8bit	off_boundary_rgb_gradient_error_8bit	all_rgb_gradient_error_8bit
+1	old	16	13.78254	9.21174	9.52503
+1	new	16	4.69035	4.14248	4.18003
+1	codec	16	1.06235	1.50159	1.47149
+2	old	16	15.92507	15.81785	15.8241
+2	new	16	5.2714	5.42492	5.41597
+2	codec	16	1.80724	2.8328	2.77299
+3	old	16	12.68987	11.20581	11.2953
+3	new	16	4.45591	4.2264	4.24024
+3	codec	16	1.16167	1.50337	1.48277
