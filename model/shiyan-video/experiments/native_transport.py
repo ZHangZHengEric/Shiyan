@@ -294,7 +294,11 @@ def train(a, c, dc, state):
     opt = torch.optim.AdamW(net.parameters(), lr=0.0005, fused=True)
     swanlab.init(
         project="shiyan-video",
-        name=f"native-rgb-{a.mode}",
+        name=(
+            f"native-rgb-{a.mode}-w{a.lpips_weight:g}"
+            if perceptual is not None
+            else f"native-rgb-{a.mode}"
+        ),
         mode="online",
         on_online_error="raise",
         config=dict(
@@ -302,6 +306,7 @@ def train(a, c, dc, state):
             steps=a.steps,
             params=sum(p.numel() for p in net.parameters()),
             patch=SIDE * 16,
+            lpips_weight=a.lpips_weight if perceptual is not None else 0,
         ),
     )
     rng = np.random.default_rng(7361)
@@ -320,11 +325,33 @@ def train(a, c, dc, state):
             loss = mse
             if a.mode in ("transport_l1", "transport_lpips"):
                 loss = err.abs().mean()
+            diagnostics = {}
             if perceptual is not None:
                 image_features = perceptual(
                     im[center].flatten(0, 1), gt[center].flatten(0, 1), normalize=True
-                )
-                loss = loss + 0.05 * image_features.mean()
+                ).mean()
+                if step == 1 or step % 512 == 0:
+                    readout = net.out[-1].weight
+                    grad_l1 = torch.autograd.grad(loss, readout, retain_graph=True)[
+                        0
+                    ].flatten()
+                    grad_lpips = torch.autograd.grad(
+                        image_features, readout, retain_graph=True
+                    )[0].flatten()
+                    diagnostics = {
+                        "train/pixel_l1": loss.item(),
+                        "train/lpips": image_features.item(),
+                        "train/readout_weighted_lpips_to_l1_grad": (
+                            a.lpips_weight
+                            * grad_lpips.norm()
+                            / grad_l1.norm().clamp_min(1e-12)
+                        ).item(),
+                        "train/readout_grad_cosine": F.cosine_similarity(
+                            grad_lpips, grad_l1, dim=0
+                        ).item(),
+                    }
+                    print("gradient", step, json.dumps(diagnostics), flush=True)
+                loss = loss + a.lpips_weight * image_features
             if a.mode == "transport_edge":
                 loss = loss + 0.65 * (
                     err.diff(dim=-1).abs().mean() + err.diff(dim=-2).abs().mean()
@@ -345,6 +372,7 @@ def train(a, c, dc, state):
                         "train/rgb_mse": mse.item(),
                         "train/loss": loss.item(),
                         "train/lr": lr,
+                        **diagnostics,
                     },
                     step=step,
                 )
@@ -374,6 +402,7 @@ def main():
     )
     p.add_argument("--steps", type=int, default=3072)
     p.add_argument("--batch", type=int, default=16)
+    p.add_argument("--lpips-weight", type=float, default=0.05)
     p.add_argument(
         "--perceptual-cache",
         type=Path,
@@ -382,6 +411,8 @@ def main():
     p.add_argument("--shard", type=int, default=0)
     p.add_argument("--shards", type=int, default=3)
     a = p.parse_args()
+    if not math.isfinite(a.lpips_weight) or a.lpips_weight < 0:
+        p.error("--lpips-weight must be finite and nonnegative")
     torch.set_num_threads(1)
     c = Corpus(a.data / "grids")
     dc = DisplayCodec(a.root.parent / "cache/decoder.pt", "cuda")
