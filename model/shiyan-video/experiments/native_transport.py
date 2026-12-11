@@ -11,11 +11,13 @@ from torch import nn
 from torch.nn import functional as F
 from torch.utils.data import DataLoader
 
+from frame_anchor_readout import FrameAnchorReadout
 from prepare_train_grids import Segments
 from region_prior_grid import RegionalGrids
 from scale_local_projection import Corpus, on_gpu, projection_groups
 from score_full_train_projection import load_head
 from score_sharp_packet import DisplayCodec
+from surface_readout import render_surface, surface_training_loss
 
 CELL = 16
 SIDE = 8
@@ -25,6 +27,8 @@ class NativeHead(nn.Module):
     def __init__(self, mode):
         super().__init__()
         self.transport = mode != "direct"
+        self.surface = mode in ("surface_soft_lpips", "surface_hard_lpips")
+        self.hard_choice = mode == "surface_hard_lpips"
         self.stem = nn.Sequential(
             nn.Conv2d(24, 32, 5, 2, 2),
             nn.SiLU(),
@@ -54,13 +58,16 @@ class NativeHead(nn.Module):
         )
         self.up4 = nn.Sequential(nn.Conv2d(160, 64, 3, padding=1), nn.SiLU())
         self.up2 = nn.Sequential(nn.Conv2d(96, 48, 3, padding=1), nn.SiLU())
-        self.out = nn.Sequential(
-            nn.Conv2d(48 + 24, 32, 3, padding=1),
-            nn.SiLU(),
-            nn.Conv2d(32, 4 * (9 if self.transport else 3), 3, padding=1),
-        )
-        nn.init.zeros_(self.out[-1].weight)
-        nn.init.zeros_(self.out[-1].bias)
+        if mode == "frame_anchor_lpips":
+            self.out = FrameAnchorReadout()
+        else:
+            self.out = nn.Sequential(
+                nn.Conv2d(48 + 24, 32, 3, padding=1),
+                nn.SiLU(),
+                nn.Conv2d(32, 4 * (9 if self.transport else 3), 3, padding=1),
+            )
+            nn.init.zeros_(self.out[-1].weight)
+            nn.init.zeros_(self.out[-1].bias)
 
     @staticmethod
     def up(v, skip):
@@ -74,7 +81,7 @@ class NativeHead(nn.Module):
             dim=1,
         )
 
-    def forward(self, earlier, coarse, packet, origin, stats):
+    def forward(self, earlier, coarse, packet, origin, stats, return_candidates=False):
         batch, _, _, h, w = earlier.shape
         # Age order is explicit. Input channels preserve each of the four available times.
         base = earlier[:, -1:]
@@ -108,6 +115,9 @@ class NativeHead(nn.Module):
         b = self.up4(self.up(d, b))
         a = self.up2(self.up(b, a))
         out = self.out(self.up(a, x)).float().reshape(batch, 4, -1, h, w)
+        if self.surface:
+            delta, candidates = render_surface(out, earlier, coarse, self.hard_choice)
+            return (delta, candidates) if return_candidates else delta
         delta = out[:, :, :3]
         if self.transport:
             yy, xx = torch.meshgrid(
@@ -139,16 +149,23 @@ def rgb(dc, grid):
     return dc.codec.decode_blocks(grid[:, None])[0].float()
 
 
-def apply_head(net, dc, hgrid, z, packet, origin, state):
+def apply_head(net, dc, hgrid, z, packet, origin, state, return_candidates=False):
     prev = rgb(dc, hgrid)
     coarse = rgb(dc, z)
-    delta = net(prev, coarse, packet, origin, state)
+    result = net(
+        prev, coarse, packet, origin, state, return_candidates=return_candidates
+    )
+    if return_candidates:
+        delta, candidates = result
+    else:
+        delta = result
     shape = delta.shape
     delta_grid = F.conv2d(delta.flatten(0, 1), dc.codec.basis, stride=16)
     delta_grid = delta_grid.reshape(shape[0], 1024, *delta_grid.shape[-2:]).permute(
         0, 2, 3, 1
     )
-    return z + delta_grid.float()
+    reconstructed = z + delta_grid.float()
+    return (reconstructed, candidates) if return_candidates else reconstructed
 
 
 def crop_origins(c, ids, rng):
@@ -278,7 +295,7 @@ def train(a, c, dc, state):
     torch.manual_seed(719)
     net = NativeHead(a.mode).cuda().train()
     perceptual = None
-    if a.mode == "transport_lpips":
+    if a.mode.endswith("_lpips"):
         from lpips import LPIPS
 
         if a.perceptual_cache:
@@ -317,13 +334,19 @@ def train(a, c, dc, state):
             step += 1
             h, z, gt, packet, origin = data.batch(order[start : start + a.batch])
             with torch.autocast("cuda", torch.bfloat16):
-                out = apply_head(net, dc, h, z, packet, origin, state)
+                result = apply_head(
+                    net, dc, h, z, packet, origin, state, return_candidates=net.surface
+                )
+                if net.surface:
+                    out, candidates = result
+                else:
+                    out = result
                 im = dc.decode(out).reshape_as(gt)
             center = (..., slice(16, -16), slice(16, -16))
             err = (im - gt)[center]
             mse = err.square().mean()
             loss = mse
-            if a.mode in ("transport_l1", "transport_lpips"):
+            if perceptual is not None or a.mode == "transport_l1":
                 loss = err.abs().mean()
             diagnostics = {}
             if perceptual is not None:
@@ -331,7 +354,11 @@ def train(a, c, dc, state):
                     im[center].flatten(0, 1), gt[center].flatten(0, 1), normalize=True
                 ).mean()
                 if step == 1 or step % 512 == 0:
-                    readout = net.out[-1].weight
+                    readout = (
+                        net.out.output
+                        if isinstance(net.out, FrameAnchorReadout)
+                        else net.out[-1]
+                    ).weight
                     grad_l1 = torch.autograd.grad(loss, readout, retain_graph=True)[
                         0
                     ].flatten()
@@ -352,6 +379,12 @@ def train(a, c, dc, state):
                     }
                     print("gradient", step, json.dumps(diagnostics), flush=True)
                 loss = loss + a.lpips_weight * image_features
+            if net.surface:
+                loss = loss + surface_training_loss(candidates, gt, center)
+                if step % 64 == 0 or step == 1:
+                    diagnostics["train/copied_fraction"] = (
+                        (candidates[0][center] >= 0).float().mean().item()
+                    )
             if a.mode == "transport_edge":
                 loss = loss + 0.65 * (
                     err.diff(dim=-1).abs().mean() + err.diff(dim=-2).abs().mean()
@@ -397,6 +430,9 @@ def main():
             "transport_edge",
             "transport_l1",
             "transport_lpips",
+            "frame_anchor_lpips",
+            "surface_soft_lpips",
+            "surface_hard_lpips",
         ),
         default="transport",
     )

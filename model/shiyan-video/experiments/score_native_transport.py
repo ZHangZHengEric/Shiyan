@@ -120,8 +120,21 @@ def main():
         help="Mode and checkpoint name, for example transport-3072",
     )
     p.add_argument("--shard", type=int, default=0)
+    p.add_argument(
+        "--weights",
+        nargs="*",
+        default=[],
+        metavar="NAME=PATH",
+        help="Score separately trained weights together. The checkpoint basename identifies its architecture.",
+    )
     p.add_argument("--shards", type=int, default=3)
     a = p.parse_args()
+    sources = {}
+    for entry in a.weights:
+        name, sep, path = entry.partition("=")
+        if not sep or not path or name not in a.models or name in sources:
+            p.error(f"invalid --weights binding: {entry}")
+        sources[name] = Path(path)
     torch.set_num_threads(1)
     a.out.mkdir(exist_ok=True)
     c = Corpus(a.data / "grids")
@@ -134,9 +147,10 @@ def main():
     state = torch.load(a.state, weights_only=True, map_location="cuda")
     models = {}
     for k in a.models:
-        mode = k.rsplit("-", 1)[0]
+        path = sources.get(k, a.checkpoints / (k + ".pt"))
+        mode = path.stem.rsplit("-", 1)[0]
         net = NativeHead(mode).cuda().eval()
-        net.load_state_dict(torch.load(a.checkpoints / (k + ".pt"), weights_only=True))
+        net.load_state_dict(torch.load(path, weights_only=True))
         models[k] = net
     if a.action == "hands":
         hand_clips(a, c, prior, base, state, dc, models)
